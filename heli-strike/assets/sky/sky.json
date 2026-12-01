@@ -1,0 +1,80 @@
+{
+ "clear": {
+  "src": "kloofendal_48d_partly_cloudy_puresky",
+  "sunDir": [
+   0.5547,
+   0.7415,
+   0.3775
+  ],
+  "sunElevDeg": 47.9,
+  "scale": 3.0355,
+  "horizon": [
+   0.4392,
+   0.4823,
+   0.6008
+  ],
+  "zenith": [
+   0.4094,
+   0.4533,
+   0.5982
+  ],
+  "ground": [
+   0.1445,
+   0.1668,
+   0.2404
+  ],
+  "sunMax": 74608.84375
+ },
+ "hot": {
+  "src": "kloofendal_43d_clear_puresky",
+  "sunDir": [
+   0.5911,
+   0.6812,
+   0.4321
+  ],
+  "sunElevDeg": 42.9,
+  "scale": 2.7421,
+  "horizon": [
+   0.6157,
+   0.706,
+   0.8372
+  ],
+  "zenith": [
+   0.1234,
+   0.1831,
+   0.31
+  ],
+  "ground": [
+   0.1029,
+   0.1392,
+   0.2031
+  ],
+  "sunMax": 114862.59375
+ },
+ "overcast": {
+  "src": "kloofendal_overcast_puresky",
+  "sunDir": [
+   0.8008,
+   0.3919,
+   0.4529
+  ],
+  "sunElevDeg": 23.1,
+  "scale": 4.57,
+  "horizon": [
+   0.7299,
+   0.7818,
+   0.8817
+  ],
+  "zenith": [
+   0.8416,
+   0.996,
+   1.2819
+  ],
+  "ground": [
+   0.4088,
+   0.4561,
+   0.5268
+  ],
+  "sunMax": 6.000144004821777
+ }
+}

@@ -1,0 +1,32 @@
+HELI STRIKE – verwendete Fremd-Assets
+=====================================
+
+Alle folgenden Assets stammen von Poly Haven (https://polyhaven.com) und
+stehen unter CC0 (gemeinfrei). Sie wurden für das Spiel verkleinert,
+umkodiert bzw. vorgerendert.
+
+Himmel (HDRI, auf obere Hemisphäre zugeschnitten, Sonne retuschiert)
+  sky/clear.jpg     kloofendal_48d_partly_cloudy_puresky
+  sky/hot.jpg       kloofendal_43d_clear_puresky
+  sky/overcast.jpg  kloofendal_overcast_puresky
+
+Gelände-Texturen (Farbe + Normal-Map)
+  tex/grass_*   aerial_grass_rock
+  tex/meadow_*  aerial_rocks_04
+  tex/rock_*    aerial_rocks_02
+  tex/snow_*    snow_02
+  tex/gravel_*  rocky_trail
+  tex/dirt_*    dry_ground_rocks
+
+Modelle
+  trees/fir_*.webp   Impostor-Atlas, vorgerendert aus "fir_sapling_medium"
+  models/boulder.glb namaqualand_boulder_05 (vereinfacht)
+  models/rock.glb    rock_09 (vereinfacht, hochskaliert)
+  models/old_military_crate.glb, wooden_military_crate.glb,
+  models/metal_jerrycan_green.glb, Barrel_01.glb
+
+Der Apache, Gebäude, Fahrzeuge, Effekte und alle übrigen Texturen sind
+prozedural im Code erzeugt.
+
+Bibliothek: three.js r170 (MIT-Lizenz) inkl. Addons GLTFLoader,
+EffectComposer, UnrealBloomPass, OutputPass.
