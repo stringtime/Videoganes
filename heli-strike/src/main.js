@@ -498,7 +498,8 @@ class Game {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+function boot() {
   try { new Game(); } catch (e) { $('loading').textContent = 'Fehler beim Start: ' + e.message; console.error(e); }
-});
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot); else boot();
 export { clamp };

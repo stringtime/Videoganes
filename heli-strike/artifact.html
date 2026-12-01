@@ -1,0 +1,89 @@
+<meta name="theme-color" content="#0a0d0b">
+  <title>Heli Strike Apache</title>
+  <meta name="claude:viewport-fit-sides" content="cover">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Saira+Condensed:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+<canvas id="game"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="cursor" hidden></div>
+  <div id="tooltip" hidden></div>
+  <div id="interactHint" hidden>COCKPIT-BEDIENMODUS · <span id="interactKey">Tab</span> zum Verlassen</div>
+  <div id="radioMenu" class="ui-layer" hidden></div>
+  <div id="loading">HELI STRIKE wird geladen …</div>
+
+  <!-- main menu -->
+  <section id="menu" class="ui-layer screen" hidden>
+    <div class="menuInner">
+      <h1>HELI <span>STRIKE</span></h1>
+      <p class="sub">AH-64D APACHE · OPERATION MOUNTAIN STRIKE</p>
+      <div class="grid2">
+        <div class="card">
+          <h2>Einsatz</h2>
+          <label>Beladung <select id="optLoadout"></select></label>
+          <p class="hint" id="loadoutDesc"></p>
+          <label>Wetter <select id="optWeather"></select></label>
+          <label>Start <select id="optStart"><option value="hot">Triebwerke laufen</option><option value="cold">Kaltstart (Startautomatik)</option></select></label>
+          <label>Flugassistenz <select id="optAssist"></select></label>
+          <label>Kraftstoff <select id="optFuel"><option value="1">100 %</option><option value="0.85" selected>85 %</option><option value="0.6">60 %</option><option value="0.35">35 %</option></select></label>
+          <button class="btn primary" id="btnStart">Einsatz starten</button>
+        </div>
+        <div class="card">
+          <h2>Briefing</h2>
+          <ol class="brief">
+            <li>Von <b>FOB Falke</b> starten (Funk Kanal 1 TURM: Abflug anfordern).</li>
+            <li>Über den <b>Taleingang</b> zum <b>Adlerpass</b>: Flak ZU-23 und MANPADS ausschalten.</li>
+            <li>Den <b>Nachschubkonvoi</b> im Tal stoppen.</li>
+            <li><b>JTAC Bravo</b> (Kanal 3) einchecken, Ziele markieren lassen, <b>Gehöft Hammer</b> säubern.</li>
+            <li>Zur FOB zurückkehren und landen. <b>FARP Sattel</b>: Betanken und Munition (Parkbremse setzen).</li>
+          </ol>
+          <p class="hint">Die Luft am Berg ist dünn: hohe Lasten + hohe Temperatur = wenig Leistungsreserve. Drehmoment beobachten.</p>
+          <div class="row"><button class="btn" id="btnSettings">Einstellungen</button><button class="btn" id="btnControls">Steuerung</button></div>
+        </div>
+      </div>
+      <p class="hint small">Maus: Blick · W/S/A/D Cyclic · Q/E Pedale · Umschalt/Strg Collective · Tab Cockpit-Bedienmodus · V Außenkamera · L Assistenzstufe · Esc Menü</p>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section id="settings" class="ui-layer screen" hidden>
+    <div class="panel">
+      <header><h2>Einstellungen</h2><button class="btn" id="btnCloseSettings">Zurück</button></header>
+      <nav class="tabs" id="settingsTabs">
+        <button data-tab="assist" class="on">Flugassistenz</button>
+        <button data-tab="controls">Steuerung</button>
+        <button data-tab="hud">HUD</button>
+        <button data-tab="graphics">Grafik &amp; Ton</button>
+      </nav>
+      <div class="tabBody" id="tab-assist"></div>
+      <div class="tabBody" id="tab-controls" hidden></div>
+      <div class="tabBody" id="tab-hud" hidden></div>
+      <div class="tabBody" id="tab-graphics" hidden></div>
+    </div>
+  </section>
+
+  <!-- pause -->
+  <section id="pause" class="ui-layer screen" hidden>
+    <div class="menuInner small">
+      <h2>PAUSE</h2>
+      <div class="col">
+        <button class="btn primary" id="btnResume">Weiter</button>
+        <button class="btn" id="btnPauseSettings">Einstellungen</button>
+        <button class="btn" id="btnRestart">Einsatz neu starten</button>
+        <button class="btn" id="btnQuit">Hauptmenü</button>
+      </div>
+      <div id="pauseLog" class="log"></div>
+    </div>
+  </section>
+
+  <!-- debrief -->
+  <section id="debrief" class="ui-layer screen" hidden>
+    <div class="menuInner small">
+      <h2 id="debriefTitle"></h2>
+      <div id="debriefBody"></div>
+      <div class="row"><button class="btn primary" id="btnAgain">Nochmal</button><button class="btn" id="btnMenu2">Hauptmenü</button></div>
+    </div>
+  </section>
+
+  <script type="module" src="src/main.js"></script>
