@@ -29,6 +29,7 @@ const STEPS = [
   },
   {
     id: 'liftoff',
+    one: `Abheben: ${K('▲')} rechts halten, bis du etwa 15 m hoch bist. Loslassen – die Höhe hält sich dann von selbst.`,
     done: (g) => !g.sim.phys.out.weightOnWheels && g.sim.phys.out.agl > 8,
     text: (d) => ({
       kbm: `Abheben: ${K('Leertaste')} halten, bis du etwa 10 m hoch bist. ${K('X')} lässt dich sinken.`,
@@ -45,6 +46,7 @@ const STEPS = [
   },
   {
     id: 'forward',
+    one: 'Vorwärts fliegen: linken Stick nach vorn schieben. Zurückziehen bremst. Über Hügel steigt der Apache von allein.',
     done: (g) => g.sim.phys.out.ias > 12,
     text: (d) => ({
       kbm: `Vorwärts fliegen: ${K('W')} oder ${K('↑')} halten – je länger, desto schneller. ${K('S')} bremst.`,
@@ -54,6 +56,7 @@ const STEPS = [
   },
   {
     id: 'turn',
+    one: 'Kurve fliegen: linken Stick zur Seite schieben.',
     done: (g, s) => s.turn > 45,
     text: (d, p, g, layout) => ({
       kbm: `Kurve fliegen: ${K('A')}/${K('D')} legt den Hubschrauber in die Kurve, ${K('Q')}/${K('E')} dreht die Nase.`,
@@ -72,6 +75,7 @@ const STEPS = [
   },
   {
     id: 'weapons',
+    one: `Kampf: ${K('FEUER')} halten – das nächste Ziel wird automatisch erfasst und getroffen. ${K('ZIEL')} springt zum nächsten Ziel, ein roter Pfeil zeigt, wo es liegt. ${K('WAFFE')} wechselt, ${K('FLARE')} bei Raketenwarnung.`,
     when: (g) => ['pass', 'convoy', 'compound'].includes(g.mission.activeObjective?.id),
     done: (g, s) => s.t > 30 || g.stats.kills > 0,
     text: (d, p, g) => ({
@@ -82,6 +86,7 @@ const STEPS = [
   },
   {
     id: 'land',
+    one: `Landen: Über dem H anhalten (Stick zurück), dann ${K('▼')} halten. Die Landungshilfe fängt dich kurz vor dem Boden ab.`,
     when: (g) => g.mission.activeObjective?.id === 'rtb',
     done: (g) => !!g.mission.result,
     text: (d) => ({
@@ -127,7 +132,8 @@ export class Coach {
     if (key !== this.key) {
       this.key = key;
       this.el.querySelector('.cstep').textContent = `Flugschule ${this.i + 1}/${STEPS.length}`;
-      this.el.querySelector('.ctext').innerHTML = step.text(dev, p, g, g.input.helpers.touchLayout);
+      const one = dev === 'touch' && g.input.touch?.layout === 'one' && step.one;
+      this.el.querySelector('.ctext').innerHTML = one ? step.one + (step.id === 'weapons' && g.input.helpers.autoArm ? ' Die Waffen werden beim ersten Feuern automatisch scharf geschaltet.' : '') : step.text(dev, p, g, g.input.helpers.touchLayout);
     }
     this.el.hidden = false;
   }

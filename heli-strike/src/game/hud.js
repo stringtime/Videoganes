@@ -155,6 +155,22 @@ export class HUD {
           if (g.weapons.lock === u) { ctx.lineWidth = 3; ctx.strokeRect(p[0] - r - 6, p[1] - r - 6, (r + 6) * 2, (r + 6) * 2); ctx.lineWidth = 1.6; }
           if (d < 3000) { font(11); ctx.fillStyle = ctx.strokeStyle; txt(`${u.name} ${(d / 1000).toFixed(1)}`, p[0], p[1] + r + 10 * sc); }
         }
+        // locked target outside the view: arrow at the screen edge
+        const L = g.weapons.lock;
+        if (L && L.alive) {
+          const v = L.center(new THREE.Vector3()).applyMatrix4(cam.matrixWorldInverse);
+          const pr = this.project(L.center(new THREE.Vector3()), cam);
+          const off = v.z > 0 || !pr || pr[0] < 0 || pr[0] > innerWidth || pr[1] < 0 || pr[1] > innerHeight;
+          if (off) {
+            const ang = Math.atan2(-v.y, v.x), cx = innerWidth / 2, cy = innerHeight / 2;
+            const rx = cx - 70 * sc, ry = cy - 70 * sc, k = Math.min(rx / Math.abs(Math.cos(ang) || 1e-6), ry / Math.abs(Math.sin(ang) || 1e-6));
+            const ax = cx + Math.cos(ang) * k, ay = cy + Math.sin(ang) * k, A = 16 * sc;
+            ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+            ctx.fillStyle = '#ff6655'; ctx.beginPath(); ctx.moveTo(A, 0); ctx.lineTo(-A * 0.7, -A * 0.75); ctx.lineTo(-A * 0.3, 0); ctx.lineTo(-A * 0.7, A * 0.75); ctx.closePath(); ctx.fill();
+            ctx.restore();
+            font(12); ctx.fillStyle = '#ff6655'; txt(`${L.name} ${(L.pos.distanceTo(g.playerPos) / 1000).toFixed(1)}`, ax - Math.cos(ang) * 34 * sc, ay - Math.sin(ang) * 26 * sc);
+          }
+        }
         ctx.strokeStyle = col; ctx.fillStyle = col;
       }
       // ---- waypoint marker

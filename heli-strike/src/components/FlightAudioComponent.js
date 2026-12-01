@@ -141,6 +141,7 @@ export class FlightAudioComponent {
 
   update(dt, s) {
     if (!this.enabled) return;
+    if (!Number.isFinite(s.nr) || !Number.isFinite(s.airspeed) || !Number.isFinite(s.torque)) return;
     const c = this.ctx, t = c.currentTime;
     const nr = Math.max(0, s.nr), inside = !!s.interior;
     const rate = Math.max(0.05, nr);

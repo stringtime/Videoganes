@@ -311,6 +311,8 @@ export class FlightPhysicsComponent {
 
     // --- integrate ---
     this.accel = F.clone().scale(1 / this.mass);
+    const fin = (v) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+    if (!fin(this.accel) || !fin(ab)) { this.accel.set(0, 0, 0); ab.set(0, 0, 0); this.vel.scale(0.5); this.omega.scale(0.5); } // safety: a violent impact must never poison the state with NaN
     this.vel.addScaled(this.accel, dt);
     this.pos.addScaled(this.vel, dt);
     this.omega.addScaled(ab, dt);

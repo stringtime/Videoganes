@@ -129,7 +129,8 @@ export const DEFAULT_HELPERS = {
   invertLookY: false,
   vibration: true,           // gamepad rumble (where supported)
   touchMode: 'auto',         // on-screen controller: auto (touch devices) / on / off
-  touchLayout: 'easy',       // easy: right stick flies and turns / pro: gamepad mode 2
+  touchLayout: 'one',        // one: one stick flies, height held automatically / easy: two sticks / pro: gamepad mode 2
+  touchLayoutV: 2,          // v2: one-stick layout became the default
   touchSize: 1,
   coach: true,               // flight school hints during the mission
   autoArm: true,             // fire button arms the weapons when still SAFE

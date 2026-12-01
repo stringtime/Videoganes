@@ -84,6 +84,7 @@ export class HelicopterInputComponent {
     this.bindings = stored?.bindings && current ? mergeBindings(DEFAULT_BINDINGS, stored.bindings) : structuredClone(DEFAULT_BINDINGS);
     this.axisSettings = stored?.axisSettings ? { pad: { ...DEFAULT_AXIS_SETTINGS.pad, ...stored.axisSettings.pad }, kbm: { ...DEFAULT_AXIS_SETTINGS.kbm, ...stored.axisSettings.kbm } } : structuredClone(DEFAULT_AXIS_SETTINGS);
     this.helpers = { ...DEFAULT_HELPERS, ...(stored?.helpers || {}) };
+    if (stored?.helpers && stored.helpers.touchLayoutV !== DEFAULT_HELPERS.touchLayoutV) { this.helpers.touchLayout = DEFAULT_HELPERS.touchLayout; this.helpers.touchLayoutV = DEFAULT_HELPERS.touchLayoutV; }
     this.raw = { keys: new Set(), mouse: new Set(), wheel: 0, mouseDX: 0, mouseDY: 0, pad: null };
     // presses latched until the next frame, so short taps are never lost at low frame rates
     this.tapKeys = new Set(); this.tapMouse = new Set();

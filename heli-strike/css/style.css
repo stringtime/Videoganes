@@ -152,7 +152,17 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 1px; 
   #touch .cap { display: none; }
   h1 { margin-top: 1vh; }
 }
-#touch.gunner .tzone[data-side="L"] { display: none; }
+#touch.gunner:not(.one) .tzone[data-side="L"] { display: none; }
+/* one-stick layout: no right stick; fire cluster moves into the corner, height buttons beside it */
+#touch .talt { display: none; }
+#touch.one .tzone[data-side="R"] { display: none; }
+#touch.one .tact { right: calc(16px + env(safe-area-inset-right, 0px)); grid-template-areas: "lock fire" "flare weapon"; }
+#touch.one .tb-fire { width: calc(96px * var(--ts)); height: calc(96px * var(--ts)); font-size: 18px; }
+#touch.one .talt { display: flex; flex-direction: column; align-items: center; gap: 6px; position: absolute; right: calc(200px * var(--ts) + 22px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); pointer-events: none; }
+#touch.one .talt .tb { width: calc(62px * var(--ts)); height: calc(54px * var(--ts)); border-radius: 12px; font-size: 20px; border-color: rgba(120, 200, 255, .7); }
+#touch.one .taltv { font: 12px var(--mono); color: #cfe9ff; text-shadow: 0 1px 2px #000; white-space: nowrap; min-height: 14px; }
+#touch.one.gunner .talt { display: none; }
+#touch.one .tzone[data-side="L"] { width: 46%; height: 70%; }
 #touch.gunner .tzone[data-side="R"] .cap { display: none; }
 
 /* ---------- co-op */

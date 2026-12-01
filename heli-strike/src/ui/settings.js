@@ -86,7 +86,7 @@ export class SettingsUI {
     el.innerHTML = `<p class="hint">${pad} Tastatur, Maus, Xbox- und PlayStation-Controller (Standard-Belegung des Browsers). Auf Handy und Tablet erscheint eine Bildschirm-Steuerung.</p>
       <h3>Bildschirm-Steuerung (Handy / Tablet)</h3>
       <label>Anzeigen <select id="tMode"><option value="auto">Automatisch bei Touchscreen</option><option value="on">Immer (auch mit Maus bedienbar)</option><option value="off">Aus</option></select></label>
-      <label>Belegung <select id="tLayout"><option value="easy">Einsteiger: rechts fliegen &amp; Kurve, links Höhe &amp; seitwärts</option><option value="pro">Profi: wie Gamepad (links Collective &amp; Pedale, rechts Cyclic)</option></select></label>
+      <label>Belegung <select id="tLayout"><option value="one">Ein Stick: links fliegen, Höhe hält sich selbst, rechts nur Waffen</option><option value="easy">Zwei Sticks: rechts fliegen &amp; Kurve, links Höhe &amp; seitwärts</option><option value="pro">Profi: wie Gamepad (links Collective &amp; Pedale, rechts Cyclic)</option></select></label>
       <label>Größe <input type="range" id="tSize" min="75" max="140" value="${Math.round((H.touchSize || 1) * 100)}"></label>
       <h3>Steuerungshilfen</h3><div class="grid3">${helpers.map(([k, t]) => `<div class="fn" style="grid-template-columns:1fr auto"><div>${t}</div><div class="sw ${H[k] ? 'on' : ''}" data-helper="${k}" role="switch" tabindex="0"></div></div>`).join('')}</div>
       <h3>Achsen – Controller</h3><table><tr><th>Achse</th><th>Empfindlichkeit</th><th>Totzone</th><th>Reaktionskurve</th><th>Invert.</th></tr>${axisTable('pad')}</table>
@@ -97,7 +97,7 @@ export class SettingsUI {
       ${Object.entries(BUTTON_ACTIONS).map(([a, l]) => bindRow('button', a, l)).join('')}</table>
       <div class="row"><button class="btn" id="btnResetControls">Standardbelegung wiederherstellen</button></div>`;
     el.querySelector('#tMode').value = H.touchMode || 'auto';
-    el.querySelector('#tLayout').value = H.touchLayout || 'easy';
+    el.querySelector('#tLayout').value = H.touchLayout || 'one';
     el.querySelector('#tMode').addEventListener('change', (e) => { H.touchMode = e.target.value; inp.persist(); });
     el.querySelector('#tLayout').addEventListener('change', (e) => { H.touchLayout = e.target.value; inp.touch?.setLayout(e.target.value); inp.persist(); });
     el.querySelector('#tSize').addEventListener('input', (e) => { H.touchSize = Number(e.target.value) / 100; inp.persist(); });

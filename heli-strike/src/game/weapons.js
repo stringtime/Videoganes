@@ -77,7 +77,38 @@ export class Weapons {
     return best;
   }
 
+  // touch aim help: enemies in a wide cone around the view, best (smallest angle) first
+  candidates(maxAngle = 40 * DEG, maxRange = 4000) {
+    const { origin, dir } = this.sightLine();
+    const out = [];
+    for (const u of this.g.units) {
+      if (!u.alive || u.friendly) continue;
+      const c = u.center(new THREE.Vector3()), to = c.clone().sub(origin), dist = to.length();
+      if (dist > maxRange || dist < 30) continue;
+      const a = to.angleTo(dir);
+      if (a > maxAngle || !this.g.terrain.lineOfSight(origin, c, 1)) continue;
+      out.push({ u, score: a + dist / 8000 });
+    }
+    return out.sort((x, y) => x.score - y.score).map((x) => x.u);
+  }
+
+  autoLock(quiet = false) {
+    const t = this.candidates()[0] || null;
+    if (t) { this.lock = t; t.known = true; if (!quiet) this.g.audio.beep(1500, 0.1); }
+    return t;
+  }
+
   toggleLock() {
+    if (this.autoAim) {
+      // tap ZIEL: next target; nothing else in view: release
+      const list = this.candidates(60 * DEG, 6000);
+      const i = this.lock ? list.indexOf(this.lock) : -1;
+      const next = list.length ? list[(i + 1) % list.length] : null;
+      if (next && next !== this.lock) { this.lock = next; next.known = true; this.g.audio.beep(1500, 0.1); }
+      else if (this.lock) { this.lock = null; this.g.audio.beep(600, 0.08); }
+      else this.g.audio.beep(400, 0.12);
+      return;
+    }
     if (this.lock) { this.lock = null; this.g.audio.beep(600, 0.08); return; }
     const t = this.pick(this.g.input.helpers.aimAssist ? 5 * DEG : 2 * DEG);
     if (t) { this.lock = t; t.known = true; this.g.audio.beep(1500, 0.1); } else this.g.audio.beep(400, 0.12);
@@ -102,7 +133,8 @@ export class Weapons {
   update(dt, st, firing) {
     const g = this.g, sim = g.sim;
     this.cool -= dt;
-    if (this.lock && !this.lock.alive) this.lock = null;
+    if (this.lock && !this.lock.alive) { this.lock = null; if (this.autoAim) this.autoLock(true); } // touch: next target
+    if (this.autoAim && firing && !this.lock && !this.triggerWas) this.autoLock();
     const armed = sim.sys.masterArm && !g.player.dead;
     const trigger = firing && armed;
     if (firing && !armed && !this.triggerWas) { g.hudMessage('MASTER ARM: SAFE', 1.5); g.audio.beep(300, 0.1); }
@@ -120,17 +152,33 @@ export class Weapons {
   fireGun() {
     const g = this.g, sim = g.sim, W = sim.def.weapons.gun;
     if (sim.phys.gunRounds <= 0) return;
-    const { dirBody } = this.sightLine();
+    let { dirBody } = this.sightLine();
+    const muzzle0 = sim.toWorld(W.offset);
+    let autoAim = null;
+    if (this.autoAim && this.lock) {
+      // touch aim help: the gun lays onto the locked target by itself (with lead)
+      const c = this.lock.center(new THREE.Vector3());
+      const mzv = new THREE.Vector3(muzzle0.x, muzzle0.y, muzzle0.z);
+      autoAim = c.addScaledVector(this.lock.vel, c.distanceTo(mzv) / W.muzzle);
+      dirBody = autoAim.clone().sub(mzv).normalize().applyQuaternion(g.heli.quaternion.clone().invert());
+    }
     // gun limits in body frame
     const az = Math.atan2(dirBody.x, -dirBody.z) / DEG, el = Math.asin(clamp(dirBody.y, -1, 1)) / DEG;
-    if (Math.abs(az) > W.azLimit || el > W.elUp || el < W.elDown) { this.gunLimit = true; return; }
+    if (Math.abs(az) > W.azLimit || el > W.elUp || el < W.elDown) {
+      this.gunLimit = true;
+      if (autoAim && !(this.limitMsgAt > performance.now() - 2500)) {
+        this.limitMsgAt = performance.now();
+        g.hudMessage(el > W.elUp ? 'ZIEL ZU HOCH FÜR DIE KANONE – STEIGEN' : el < W.elDown ? 'ZIEL ZU STEIL UNTER DIR – ABSTAND GEWINNEN' : 'ZIEL ZU WEIT SEITLICH – IN ZIELRICHTUNG DREHEN', 2.2);
+      }
+      return;
+    }
     this.gunLimit = false;
     this.cool = 1 / W.rate; this.burstLeft--;
     sim.phys.gunRounds--;
     const muzzle = sim.toWorld(W.offset);
     const mz = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z);
-    let aim = this.aimPoint();
-    if (this.lock && g.input.helpers.aimAssist) {
+    let aim = autoAim || this.aimPoint();
+    if (!autoAim && this.lock && g.input.helpers.aimAssist) {
       const c = this.lock.center(new THREE.Vector3());
       const { origin, dir } = this.sightLine();
       const toC = c.clone().sub(origin).normalize();

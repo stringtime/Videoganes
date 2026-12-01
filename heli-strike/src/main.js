@@ -489,6 +489,7 @@ class Game {
         safe: !this.sim.sys.masterArm, weapon: { gun: 'KANONE', rkt: 'RAKETEN', msl: 'HELLFIRE' }[this.weapons.selected],
       });
       if (tc.zoomChanged) { tc.zoomChanged = false; this.camera3.zoom = [1, 2, 5][tc.zoomLevel]; }
+      this.touchFlight();
     }
     if (running) this.update(dt, st);
     else if (this.state !== 'play') { this.sim.phys.computeOutputs(this.atm, null); this.camera3.orbit.yaw += dt * 0.08; }
@@ -496,11 +497,26 @@ class Game {
     this.render(dt, st, running);
   }
 
+  // one-stick touch layout: height above the ground, looking 2 and 4 s ahead along the flight path
+  touchFlight() {
+    const tc = this.input.touch, ph = this.sim.phys;
+    if (!tc) return;
+    const o = ph.out, P = ph.pos, V = ph.vel;
+    const here = this.terrain.height(P.x, P.z), gearOff = o.agl - (P.y - here);
+    let ground = here;
+    for (const k of [1, 2, 3, 5]) ground = Math.max(ground, this.terrain.height(P.x + V.x * k, P.z + V.z * k));
+    const rise = (this.terrain.height(P.x + V.x * 1.5, P.z + V.z * 1.5) - here) / 1.5; // m/s the ground comes up under us
+    const A = this.sim.assist.cfg.altitude;
+    tc.flight = { agl: o.agl, clearance: Math.min(o.agl, P.y - ground + gearOff), rise, gs: Math.hypot(V.x, V.z), torque: o.torque, vs: o.vs, onGround: !!o.weightOnWheels, vsCmd: A.enabled && A.strength >= 0.8 };
+    this.weapons.autoAim = tc.enabled;
+  }
+
   // Test hook: advance the game deterministically without rendering every step
   advance(seconds, dt = 1 / 60) {
     const n = Math.round(seconds / dt);
     let st;
     for (let i = 0; i < n; i++) {
+      this.touchFlight();
       st = this.input.update(dt);
       if (this.state === 'play' && !this.paused) this.update(dt, st);
     }
