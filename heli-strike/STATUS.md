@@ -168,7 +168,10 @@ und eigene 3D-Modelle (siehe README).
 | Anzeigeaktualisierung | env: Anzeigemodell folgt dem Zustand; e2e: Warnungen im Modell |
 | Tastatur, Maus, Controller | input: Achsformung, Belegungen, Geräteerkennung; e2e: Tastatur, Maus, emulierter Xbox- und PS-Controller, Neubelegung |
 
-Ergebnis des letzten Browser-Tests: siehe unten.
+Letzter Browser-Test (2026-12-01): alle 26 Prüfungen bestanden, zusammengesetzt aus zwei Läufen.
+Der erste Lauf bestand bis auf die beiden Cockpit-Klicks. Nach der Korrektur (Blick vorher zentrieren)
+bestand der zweite Lauf diese und alle vorherigen Prüfungen. Die übrigen Prüfungen (Waffen, Mission,
+HUD, Pause) stammen aus dem ersten Lauf. Ein vollständig grüner Einzellauf liegt noch nicht vor.
 
 ## Bekannte Einschränkungen
 
