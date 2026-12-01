@@ -25,6 +25,7 @@ import { load, save } from './core/storage.js';
 import { clamp } from './core/math.js';
 import { installFog } from './game/gfx.js';
 import { Coach } from './ui/coach.js';
+import { Coop, SEATS, SEAT_LABEL } from './net/coop.js';
 import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from '../lib/addons/postprocessing/ShaderPass.js';
@@ -90,6 +91,7 @@ class Game {
     this.interact = new CockpitInteractionComponent({ cockpit: this.cockpit, display: this.display, camera: this.camera, dom: window, actions: (a) => this.action(a), input: this.input });
     this.effects = new Effects(this.scene);
     this.weapons = new Weapons(this);
+    this.coop = new Coop(this);
     this.hud = new HUD($('hud'), this.hudSettings);
     this.settingsUI = new SettingsUI(this);
     this.coach = new Coach(this);
@@ -187,6 +189,7 @@ class Game {
       this.input.helpers.coach = true; this.input.persist();
       this.startMission();
     });
+    this.setupCoopUI();
     // radio menu can be operated by tapping / clicking
     $('radioMenu').addEventListener('click', (e) => {
       const tx = e.target.closest('[data-tx]'), ch = e.target.closest('[data-ch]');
@@ -211,11 +214,50 @@ class Game {
     });
   }
 
+  // ------------------------------------------------------------ co-op lobby
+  setupCoopUI() {
+    const C = this.coop, code = $('coopCode'), join = $('coopJoin'), seatsEl = $('coopSeats'), status = $('coopStatus');
+    let stored = null; try { stored = localStorage.getItem('hs.coopCode'); } catch { /* none */ }
+    code.value = stored || `falke-${Math.floor(100 + Math.random() * 900)}`;
+    join.addEventListener('click', async () => {
+      if (C.active) { await C.leave(); return; }
+      join.disabled = true; status.classList.remove('warn'); status.textContent = 'Verbinde …';
+      try { await C.join(code.value); try { localStorage.setItem('hs.coopCode', C.code); } catch { /* private mode */ } code.value = C.code; }
+      catch (e) { status.classList.add('warn'); status.textContent = e.message; }
+      join.disabled = false;
+    });
+    seatsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-seat]'); if (b) C.takeSeat(b.dataset.seat); });
+    let names = {}, nameKey = '';
+    const render = async () => {
+      join.textContent = C.active ? 'Verlassen' : 'Beitreten';
+      code.disabled = C.active;
+      seatsEl.hidden = !C.active;
+      if (!C.active) { if (!status.classList.contains('warn')) status.textContent = 'Nicht verbunden.'; return; }
+      const occ = C.seating();
+      const ids = Object.values(occ).map((p) => p.by).filter(Boolean).sort().join(',');
+      if (ids !== nameKey) { nameKey = ids; names = await C.names(Object.values(occ)); }
+      const who = (p) => { if (!p) return 'frei'; if (p.sameTab) return 'du'; const n = p.by && names[p.by]?.name; return n || 'Mitspieler'; };
+      const seatBtn = (s) => { const p = occ[s]; const mine = p?.sameTab; return `<button class="seat${mine ? ' mine' : ''}" data-seat="${s}" ${p && !mine ? 'disabled' : ''}><span>${s.endsWith('p') ? 'Pilot' : 'Schütze'}</span><span class="who"></span></button>`; };
+      seatsEl.innerHTML = ['a1', 'a2'].map((h) => `<div class="heliCard"><h3>Apache ${h[1]}</h3>${seatBtn(h + 'p')}${seatBtn(h + 'g')}</div>`).join('');
+      for (const s of SEATS) seatsEl.querySelector(`[data-seat="${s}"] .who`).textContent = who(occ[s]);
+      status.classList.remove('warn');
+      const n = C.peers().length;
+      status.textContent = !C.seat ? `Verbunden mit Einsatz »${C.code}« (${n} ${n === 1 ? 'Person' : 'Personen'} da). Wähle einen Platz.`
+        : C.isHost ? 'Du bist Einsatzleiter. Starte mit »Schnellstart« oder »Einsatz mit diesen Optionen starten«, sobald alle sitzen.'
+          : occ.a1p ? `Du bist ${SEAT_LABEL[C.seat]}. Warte auf den Start durch Apache 1 · Pilot.` : `Du bist ${SEAT_LABEL[C.seat]}. Apache 1 · Pilot ist noch frei – ohne ihn startet kein Einsatz.`;
+    };
+    C.onChange(() => render());
+    setInterval(() => { if (!$('menu').hidden) render(); }, 700);
+  }
+
   lockPointer() { if (this.input.touch?.wanted()) return; try { const p = this.canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed */ } }
   unlockPointer() { if (document.pointerLockElement) { this.ignoreUnlock = true; document.exitPointerLock(); } }
 
+  makeApache() { return makeApacheModel(); }
+
   showMenu() {
     this.state = 'menu'; this.paused = false;
+    if (this.coop.inGame) { this.coop.inGame = false; for (const id of ['a1', 'a2']) this.coop.dropRemote(id); }
     for (const id of ['pause', 'debrief', 'settings']) $(id).hidden = true;
     $('menu').hidden = false; $('radioMenu').hidden = true;
     this.unlockPointer();
@@ -232,6 +274,7 @@ class Game {
     if (p) {
       this.unlockPointer();
       $('pauseLog').innerHTML = [...this.sim.damage.log.map((l) => l.text), ...this.mission.log.slice(-6).reverse().map((l) => l.text)].slice(0, 12).map((t) => `<div>${t}</div>`).join('');
+      if (this.coop.inGame) $('pauseLog').insertAdjacentHTML('afterbegin', '<div style="color:var(--amber)">KOOP: Das Spiel läuft für alle weiter – dein Apache fliegt mit Flughilfe weiter.</div>');
     } else if (!this.interact.active) this.lockPointer();
   }
 
@@ -243,7 +286,8 @@ class Game {
     this.atm.setWeather(WEATHER[this.opts.weather] || WEATHER.clear);
     this.world.setWeather(this.atm.weather);
     const keepAssist = { level: this.sim.assist.level, custom: this.sim.assist.custom, cfg: structuredClone(this.sim.assist.cfg) };
-    this.sim.reset({ x: fob.x - 8, z: fob.z + 4, heading: 20, ground: this.terrain.height(fob.x - 8, fob.z + 4), enginesRunning: this.opts.start !== 'cold', loadout: this.opts.loadout, fuelFrac: Number(this.opts.fuel) });
+    const px = fob.x - 8 + (this.coop.inGame && this.coop.heliId === 'a2' ? 32 : 0), pz = fob.z + 4;
+    this.sim.reset({ x: px, z: pz, heading: 20, ground: this.terrain.height(px, pz), enginesRunning: this.opts.start !== 'cold', loadout: this.opts.loadout, fuelFrac: Number(this.opts.fuel) });
     this.restoreAssist(keepAssist);
     this.sim.phys.computeOutputs(this.atm, null);
     this.model.setStores(this.sim.phys.stations);
@@ -254,8 +298,25 @@ class Game {
     this.syncModel();
   }
 
-  async startMission() {
+  // co-op: a non-host follows the host's start with the host's options
+  startCoopMission(o) {
+    if (!o || typeof o !== 'object') return;
+    const pick = (id, v, ok) => { if (ok.includes(String(v))) $(id).value = String(v); };
+    pick('optLoadout', o.loadout, LOADOUTS.map((l) => l.id)); pick('optWeather', o.weather, Object.keys(WEATHER));
+    pick('optStart', o.start, ['hot', 'cold']); pick('optFuel', o.fuel, ['1', '0.85', '0.6', '0.35']);
+    this.startMission({ helis: o.helis === 2 ? 2 : 1, fromHost: true });
+  }
+
+  async startMission(extra = {}) {
+    const C = this.coop;
+    if (C.active && C.seat && !C.isHost && !extra.fromHost) { this.coopNote('Den Einsatz startet der Pilot von Apache 1 – du steigst automatisch ein.'); return; }
     this.opts = { loadout: $('optLoadout').value, weather: $('optWeather').value, start: $('optStart').value, assist: Number($('optAssist').value), fuel: Number($('optFuel').value) };
+    if (C.active && C.seat) {
+      C.beginMission();
+      if (C.isHost) this.opts = { ...this.opts, ...C.hostStart(this.opts) };
+      else this.opts.helis = extra.helis || 1;
+      if (!C.isHost) this.opts.assist = Number($('optAssist').value);
+    } else if (C.active) C.inGame = false;
     if (this.state === 'menu') this.sim.assist.applyLevel(this.opts.assist);
     this.saveSettings();
     for (const id of ['menu', 'pause', 'debrief', 'settings']) $(id).hidden = true;
@@ -265,7 +326,8 @@ class Game {
     await this.audio.start();
     this.lockPointer();
     this.hud.message(this.opts.start === 'cold' ? 'KALTSTART: Taste I oder Startknopf links' : 'OPERATION MOUNTAIN STRIKE', 4);
-    this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Funk, Kanal 1).', 6);
+    if (C.isGunner) this.hud.message(`${SEAT_LABEL[C.seat].toUpperCase()}: ZIELEN UND FEUERN`, 5);
+    else this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Funk, Kanal 1).', 6);
     this.coach.start();
   }
 
@@ -284,7 +346,12 @@ class Game {
 
   // ------------------------------------------------------------ messages
   hudMessage(t, d = 2) { this.hud.message(t, d); }
-  radioMessage(from, text, dur = 5) { this.hud.radioLine(from, text, dur); this.audio.radio(false); }
+  radioMessage(from, text, dur = 5, fromNet = false) {
+    this.hud.radioLine(from, text, dur); this.audio.radio(false);
+    if (!fromNet && this.coop.isHost && this.coop.inGame) this.coop.pushRadio(from, text, dur);
+  }
+
+  coopNote(t) { const el = $('coopStatus'); if (el) { el.textContent = t; el.classList.add('warn'); } this.hudMessage(t, 3); }
 
   distToPlayer(p) { return p.distanceTo(this.playerPos); }
 
@@ -401,24 +468,31 @@ class Game {
     this.fpsAvg = this.fpsAvg ? this.fpsAvg * 0.95 + (1 / Math.max(raw, 1e-3)) * 0.05 : 60;
     if (this.fixedDt) dt = this.fixedDt;
     const st = this.input.update(dt);
+    this.lastDt = dt;
+    if (this.coop.isGunner) {
+      // gunner: the flight controls move the sight instead
+      st.look.padX = st.look.padX || st.pilot.roll; st.look.padY = st.look.padY || -st.pilot.pitch;
+      st.pilot = { ...st.pilot, pitch: 0, roll: 0, yaw: 0, collectiveRate: 0 };
+    }
+    this.coop.update(dt);
     if (this.state === 'play' && st.pressed.has('pause')) {
       if (this.radioOpen) this.toggleRadio(false);
       else if (this.interact.active) this.setInteract(false);
       else this.setPaused(!this.paused);
     }
-    const running = this.state === 'play' && !this.paused;
+    const running = this.state === 'play' && (!this.paused || this.coop.inGame); // no pause in co-op
     const tc = this.input.touch;
     if (tc) {
       const ph = this.sim.phys;
       tc.sync(running && !this.player.dead, {
-        needStart: !ph.engines.every((e) => e.running && e.lever === 'FLY') && !this.sim.startSeq,
+        needStart: !this.coop.isGunner && !ph.engines.every((e) => e.running && e.lever === 'FLY') && !this.sim.startSeq, gunner: this.coop.isGunner,
         safe: !this.sim.sys.masterArm, weapon: { gun: 'KANONE', rkt: 'RAKETEN', msl: 'HELLFIRE' }[this.weapons.selected],
       });
       if (tc.zoomChanged) { tc.zoomChanged = false; this.camera3.zoom = [1, 2, 5][tc.zoomLevel]; }
     }
     if (running) this.update(dt, st);
     else if (this.state !== 'play') { this.sim.phys.computeOutputs(this.atm, null); this.camera3.orbit.yaw += dt * 0.08; }
-    this.coach.update(dt, running && !this.player.dead && this.state === 'play');
+    this.coach.update(dt, running && !this.player.dead && this.state === 'play' && !this.coop.isGunner);
     this.render(dt, st, running);
   }
 
@@ -463,6 +537,12 @@ class Game {
 
     // ---- simulation
     this.atm.update(dt);
+    if (this.coop.isGunner) {
+      // the pilot flies: our Apache is mirrored from the network (Coop.update)
+      if (this.player.dead && !this.wasDead) { this.hudMessage('APACHE ABGESCHOSSEN', 5); this.camera3.mode = 'orbit'; }
+      this.wasDead = this.player.dead;
+      this.syncModel();
+    } else {
     const pilot = { ...st.pilot };
     if (this.interact.active && st.device === 'pad') { pilot.pitch = 0; pilot.roll = 0; } // right stick drives the cursor
     if (this.player.dead) { pilot.pitch = pilot.roll = pilot.yaw = 0; pilot.collectiveRate = -1; }
@@ -479,6 +559,7 @@ class Game {
       this.camera3.mode = 'orbit';
     }
     this.syncModel();
+    }
 
     // ---- weapons, countermeasures
     if (P.has('fire') && !sim.sys.masterArm && this.input.helpers.autoArm && !this.interact.active && !radio && !this.player.dead) this.action('masterArm');
@@ -488,8 +569,9 @@ class Game {
     if (this.weapons.missileWarning && sim.sys.cmAuto && this.cmTimer <= 0) { this.cmTimer = 1.1; this.weapons.dropFlares(); }
 
     // ---- world
-    for (const u of this.units) u.update(dt, this);
-    this.mission.update(dt);
+    const C = this.coop, authority = !C.inGame || C.isHost;
+    if (authority) { for (const u of this.units) u.update(dt, this); this.mission.update(dt); }
+    else { for (const u of this.units) u.aimVisual(this); this.mission.time += dt; if (this.mission.radio.txT > 0 && (this.mission.radio.txT -= dt) <= 0) this.mission.radio.tx = false; }
     if (this.mission.radio) this.mission.radio.tx = this.mission.radio.tx || false;
     // downwash & damage smoke
     const o = sim.phys.out;
@@ -528,11 +610,11 @@ class Game {
     m.landLight.intensity = sim.sys.landingLight ? 1800 : 0;
     // camera
     const cockpitView = this.camera3.mode === 'cockpit' && this.state === 'play';
-    m.setCockpitView(cockpitView);
+    m.setCockpitView(cockpitView, this.coop.isGunner);
     const accelB = sim.phys.accel ? sim.phys.q.invRotate(sim.phys.accel) : { x: 0, y: 0, z: 0 };
     this.camera3.update(dt, {
       st: running ? st : { look: { dx: 0, dy: 0, padX: 0, padY: 0 }, pressed: new Set() },
-      heliQuat: this.heli.quaternion, heliPos: this.heli.position, eyeLocal: new THREE.Vector3(APACHE.cockpit.eye.x, APACHE.cockpit.eye.y, APACHE.cockpit.eye.z),
+      heliQuat: this.heli.quaternion, heliPos: this.heli.position, eyeLocal: (() => { const e = this.coop.eyeLocal || APACHE.cockpit.eye; return new THREE.Vector3(e.x, e.y, e.z); })(),
       vibration: (o.nr > 0.3 ? 0.4 * o.nr : 0) + o.vrs * 3 + (1 - sim.damage.h.mainRotor) * 2 + (o.ias > APACHE.aero.vne * 0.9 ? 1.5 : 0),
       gload: o.gload, accel: accelB, interacting: this.interact.active, ground: (x, z) => this.terrain.height(x, z),
     });
@@ -558,7 +640,7 @@ class Game {
     this.effects.light = 0.35 + 0.65 * Math.min(1, this.world.sun.intensity / 7.5);
     this.effects.update(running ? dt : 0, new THREE.Vector3(o.wind.x, o.wind.y, o.wind.z));
     this.renderer.toneMappingExposure += (this.world.exposure - this.renderer.toneMappingExposure) * Math.min(1, dt * 2);
-    this.composer.render(dt);
+    if (!this.headless) this.composer.render(dt); // headless: logic tests only
     if (this.state === 'play') this.hud.draw(dt, model, this); else this.hud.ctx.clearRect(0, 0, this.hud.cv.width, this.hud.cv.height);
   }
 }

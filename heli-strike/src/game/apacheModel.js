@@ -506,12 +506,12 @@ export function makeApacheModel() {
   cyl('sensor', 0.09, 0.09, 0.03, 0, -1.0, -2.95);
 
   // ---------------------------------------------------------------- merge static parts
-  const exterior = [];
+  const exterior = [], inner = [];
   const merged = (list, mat, ext) => {
     if (!L[list].length) return null;
     const geo = mergeGeometries(L[list], false);
     const mm = new THREE.Mesh(geo, mat); mm.castShadow = list !== 'glass'; mm.receiveShadow = true;
-    g.add(mm); if (ext) exterior.push(mm); return mm;
+    g.add(mm); (ext ? exterior : inner).push(mm); return mm;
   };
   merged('paint', MAT.paint, true); merged('paintIn', MAT.paint, false);
   merged('dark', MAT.dark, true); merged('darkIn', MAT.dark, false);
@@ -561,7 +561,8 @@ export function makeApacheModel() {
 
   const model = {
     group: g, rotor, hub, tail, disc, tailDisc, gun, tads, antiCol, landLight, exterior,
-    setCockpitView(on) { for (const m of exterior) m.visible = !on; for (const m of storeMeshes) m.visible = true; },
+    // gunner: sits in the front seat, so the nose and front canopy are hidden too
+    setCockpitView(on, gunner = false) { for (const m of exterior) m.visible = !on; for (const m of inner) m.visible = !(on && gunner); tads.visible = !(on && gunner); for (const m of storeMeshes) m.visible = true; },
     setStores(stations) {
       for (const m of storeMeshes) g.remove(m);
       storeMeshes.length = 0;

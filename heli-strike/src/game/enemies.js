@@ -180,11 +180,18 @@ export class Unit {
 
   damage(n, game) {
     if (!this.alive || this.friendly) return;
+    // co-op: only the host decides about enemy damage; others report their hits
+    if (game.coop?.active && game.coop.inGame && !game.coop.isHost) { game.coop.reportHit(this, n); return; }
     this.hp -= n;
-    if (this.hp <= 0) {
-      this.alive = false;
-      this.root.traverse((o) => { if (o.isMesh) o.material = MAT.wreck; });
-      if (this.turret) this.turret.rotation.x = 0.4;
+    if (this.hp <= 0) this.die(game);
+  }
+
+  die(game, quiet = false) {
+    this.alive = false; this.hp = 0;
+    this.root.traverse((o) => { if (o.isMesh) o.material = MAT.wreck; });
+    if (this.turret) this.turret.rotation.x = 0.4;
+    if (quiet) return;
+    {
       game.effects.explosion(this.center(), this.radius > 4 ? 1.6 : 1.1);
       game.effects.addBurning(this.pos, 30);
       game.audio.burst('explosion', 1, game.distToPlayer(this.pos));
@@ -203,9 +210,11 @@ export class Unit {
       this.root.position.copy(this.pos); this.root.rotation.y = p.dir + Math.PI;
     }
     if (!this.threat) return;
-    const pl = game.playerPos;
+    const tgt = game.coop?.active && game.coop.inGame ? game.coop.nearestHeli(this.pos) : (game.player.dead ? null : { pos: game.playerPos, vel: game.heliVel, id: null, local: true });
+    if (!tgt) { this.engaged = false; return; }
+    const pl = tgt.pos;
     const d = this.pos.distanceTo(pl);
-    if (d > this.range || game.player.dead) { this.engaged = false; return; }
+    if (d > this.range) { this.engaged = false; return; }
     const eye = this.center(this.aimPoint);
     const los = this.terrain.lineOfSight(eye, pl, 1.5);
     this.engaged = los;
@@ -215,15 +224,23 @@ export class Unit {
     if (this.turret) { const dx = pl.x - this.pos.x, dz = pl.z - this.pos.z; this.turret.rotation.y = Math.atan2(-dx, -dz) - this.root.rotation.y; }
     this.cool -= dt;
     if (this.type === 'manpads') {
-      if (this.cool <= 0 && d > 600) { this.cool = 14 + Math.random() * 6; game.weapons.enemyMissile(this, eye.clone()); }
+      if (this.cool <= 0 && d > 600) { this.cool = 14 + Math.random() * 6; game.weapons.enemyMissile(this, eye.clone(), tgt); }
       return;
     }
     if (this.cool <= 0) { this.burst = this.type === 'zu23' ? 1.4 : 1.0; this.cool = 3 + Math.random() * 3; }
     if (this.burst > 0) {
       this.burst -= dt;
       this.fireAcc = (this.fireAcc || 0) + dt * (this.type === 'zu23' ? 16 : 9);
-      while (this.fireAcc >= 1) { this.fireAcc -= 1; game.weapons.enemyBullet(this, eye.clone(), d); }
+      while (this.fireAcc >= 1) { this.fireAcc -= 1; game.weapons.enemyBullet(this, eye.clone(), d, tgt); }
     }
+  }
+
+  // co-op clients: turret follows the nearest Apache while the host says it engages
+  aimVisual(game) {
+    if (!this.alive || !this.turret || !this.engaged) return;
+    const t = game.coop?.nearestHeli(this.pos) || { pos: game.playerPos };
+    const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z;
+    this.turret.rotation.y = Math.atan2(-dx, -dz) - this.root.rotation.y;
   }
 
   pathLen() {

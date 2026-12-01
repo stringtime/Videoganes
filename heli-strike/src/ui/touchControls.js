@@ -148,6 +148,7 @@ export class TouchControls {
     this.root.querySelector('.tb-fire').classList.toggle('safe', !!ctx.safe);
     this.root.querySelector('.tb-weapon').textContent = ctx.weapon || 'WAFFE';
     this.root.querySelector('.trot').hidden = !(innerHeight > innerWidth);
+    this.root.classList.toggle('gunner', !!ctx.gunner);
   }
 
   // input pipeline hook

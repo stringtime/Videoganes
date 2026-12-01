@@ -12,6 +12,7 @@
   <div id="tooltip" hidden></div>
   <div id="interactHint" hidden>COCKPIT-BEDIENMODUS · <span id="interactKey">Tab</span> zum Verlassen</div>
   <div id="radioMenu" class="ui-layer" hidden></div>
+  <div id="coopBar" hidden></div>
   <div id="loading">HELI STRIKE wird geladen …</div>
 
   <!-- main menu -->
@@ -43,6 +44,13 @@
           <p class="hint">Die Luft am Berg ist dünn: hohe Lasten + hohe Temperatur = wenig Leistungsreserve. Drehmoment beobachten.</p>
           <div class="row"><button class="btn" id="btnSettings">Einstellungen</button><button class="btn" id="btnControls">Steuerung</button></div>
         </div>
+      </div>
+      <div class="card coop">
+        <h2>Koop online · bis 4 Spieler</h2>
+        <p class="hint">Zwei Apaches mit je zwei Mann Besatzung: Der Pilot fliegt, der Schütze vorn zielt und feuert. Alle öffnen dieses Spiel, geben denselben Einsatz-Code ein und wählen einen Platz. Der Pilot von Apache 1 startet den Einsatz für alle. Mitspieler brauchen Zugriff auf dieses Artefakt – vergib ihn oben im Teilen-Menü.</p>
+        <div class="coopHead"><input id="coopCode" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Einsatz-Code"><button class="btn" id="coopJoin">Beitreten</button></div>
+        <div class="seats" id="coopSeats" hidden></div>
+        <p class="hint" id="coopStatus">Nicht verbunden.</p>
       </div>
       <div class="card ctl">
         <h2>Steuerung</h2>

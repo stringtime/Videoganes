@@ -37,7 +37,7 @@ export class Mission {
 
   spawn() {
     const g = this.g, T = g.terrain, sc = g.scene, S = SITES;
-    const U = (type, x, z, o = {}) => { const u = makeUnit(sc, T, type, x, z, o); g.units.push(u); return u; };
+    const U = (type, x, z, o = {}) => { const u = makeUnit(sc, T, type, x, z, o); u.nid = g.units.length; g.units.push(u); return u; };
     // pass AAA site
     U('zu23', S.pass.x - 25, S.pass.z, { group: 'pass' });
     U('zu23', S.pass.x + 30, S.pass.z + 15, { group: 'pass' });
@@ -58,6 +58,14 @@ export class Mission {
     U('manpads', c.x + 45, c.z + 35, { group: 'compound' });
     U('btr', c.x - 50, c.z - 25, { group: 'compound' });
     U('house', c.x + 60, c.z - 5, { group: 'decor' }).threat = false;
+    // co-op with two Apaches: more resistance (identical on every device)
+    if (g.opts?.helis === 2) {
+      U('zu23', S.pass.x + 10, S.pass.z - 60, { group: 'pass' });
+      U('manpads', S.pass.x - 70, S.pass.z + 25, { group: 'pass' });
+      U('technical', c.x + 10, c.z + 55, { group: 'compound' });
+      U('zu23', c.x - 70, c.z + 30, { group: 'compound' });
+      U('manpads', c.x - 20, c.z - 60, { group: 'compound' });
+    }
     // friendly JTAC
     this.jtac = U('jtac', S.jtac.x, S.jtac.z, { known: true });
     this.objectives = [
@@ -142,7 +150,7 @@ export class Mission {
     if (this.hasFlown && (atFarp || atFob) && o.weightOnWheels && o.groundSpeed < 0.5 && g.sim.sys.parkBrake) {
       this.service(dt, atFob);
     }
-    if (g.sim.damage.destroyed && !this.result) this.finish(false, g.sim.damage.destroyCause);
+    if (g.sim.damage.destroyed && !this.result && !(g.coop?.active && g.coop.anyOtherHeliAlive())) this.finish(false, g.sim.damage.destroyCause);
   }
 
   service(dt, full) {
@@ -192,6 +200,8 @@ export class Mission {
 
   transmit(action) {
     const g = this.g;
+    // co-op: the host runs the radio traffic, others send a request
+    if (g.coop?.active && g.coop.inGame && !g.coop.isHost) { g.coop.requestRadio(action); this.radio.tx = true; this.radio.txT = 1.2; g.audio.radio(true); return; }
     this.radio.tx = true; this.radio.txT = 1.2;
     g.audio.radio(true);
     const o = g.sim.phys.out;
