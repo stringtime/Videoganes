@@ -19,6 +19,7 @@
     <div class="menuInner">
       <h1>HELI <span>STRIKE</span></h1>
       <p class="sub">AH-64D APACHE · OPERATION MOUNTAIN STRIKE</p>
+      <div class="quick"><button class="btn primary" id="btnQuick">Schnellstart für Einsteiger</button><span class="hint">Triebwerke laufen, klares Wetter, stärkste Flughilfe – die Flugschule führt dich Schritt für Schritt.</span></div>
       <div class="grid2">
         <div class="card">
           <h2>Einsatz</h2>
@@ -28,7 +29,7 @@
           <label>Start <select id="optStart"><option value="hot">Triebwerke laufen</option><option value="cold">Kaltstart (Startautomatik)</option></select></label>
           <label>Flugassistenz <select id="optAssist"></select></label>
           <label>Kraftstoff <select id="optFuel"><option value="1">100 %</option><option value="0.85" selected>85 %</option><option value="0.6">60 %</option><option value="0.35">35 %</option></select></label>
-          <button class="btn primary" id="btnStart">Einsatz starten</button>
+          <div class="row startrow"><button class="btn" id="btnStart">Einsatz mit diesen Optionen starten</button></div>
         </div>
         <div class="card">
           <h2>Briefing</h2>
@@ -43,8 +44,34 @@
           <div class="row"><button class="btn" id="btnSettings">Einstellungen</button><button class="btn" id="btnControls">Steuerung</button></div>
         </div>
       </div>
-      <p class="hint small">Himmel, Gelände-Texturen, Bäume &amp; Felsen: Poly Haven (CC0) · Grafikqualität unter Einstellungen → Grafik &amp; Ton</p>
-      <p class="hint small">Maus: Blick · W/S/A/D Cyclic · Q/E Pedale · Umschalt/Strg Collective · Tab Cockpit-Bedienmodus · V Außenkamera · L Assistenzstufe · Esc Menü</p>
+      <div class="card ctl">
+        <h2>Steuerung</h2>
+        <div class="ctlgrid">
+          <div><h3>Tastatur &amp; Maus</h3><dl>
+            <dt><kbd>Leertaste</kbd> / <kbd>X</kbd></dt><dd>steigen / sinken</dd>
+            <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeile</dt><dd>vor, zurück, zur Seite neigen</dd>
+            <dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Nase drehen</dd>
+            <dt>Maus · <kbd>V</kbd></dt><dd>umsehen · Außenkamera</dd>
+            <dt>Linksklick · <kbd>F</kbd></dt><dd>feuern · Waffe wechseln</dd>
+            <dt>Rechtsklick · <kbd>C</kbd></dt><dd>Ziel erfassen · Täuschkörper</dd>
+            <dt><kbd>R</kbd> · <kbd>Esc</kbd></dt><dd>Funk · Pause</dd>
+          </dl></div>
+          <div><h3>Controller</h3><dl>
+            <dt>Linker Stick</dt><dd>↕ steigen/sinken, ↔ Nase drehen</dd>
+            <dt>Rechter Stick</dt><dd>fliegen und neigen</dd>
+            <dt>RT · RB</dt><dd>feuern · Waffe wechseln</dd>
+            <dt>LT · LB</dt><dd>Ziel erfassen · Täuschkörper</dd>
+            <dt>Y · Steuerkreuz ←</dt><dd>Kamera · Funk</dd>
+          </dl></div>
+          <div><h3>Handy &amp; Tablet</h3><dl>
+            <dt>Linker Daumen</dt><dd>↕ steigen/sinken, ↔ seitwärts</dd>
+            <dt>Rechter Daumen</dt><dd>↑ vorwärts, ↔ Kurve</dd>
+            <dt>Wischen</dt><dd>umsehen (die Kanone zielt mit)</dd>
+            <dt>Knöpfe rechts</dt><dd>FEUER, WAFFE, ZIEL, FLARE</dd>
+          </dl><p class="hint">Die Sticks erscheinen automatisch dort, wo dein Daumen den Bildschirm berührt. Handy quer halten.</p></div>
+        </div>
+        <p class="hint small">Loslassen ist erlaubt: Mit Flughilfe 1 hält der Apache Höhe, Lage und Position von selbst. Belegung ändern: Einstellungen → Steuerung. Himmel, Gelände-Texturen, Bäume und Felsen: Poly Haven (CC0).</p>
+      </div>
     </div>
   </section>
 

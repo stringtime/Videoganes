@@ -5,6 +5,9 @@
 import { DEFAULT_BINDINGS, DEFAULT_AXIS_SETTINGS, DEFAULT_HELPERS, AXIS_ACTIONS, BUTTON_ACTIONS, PAD_LABELS, PAD_AXIS_LABELS } from '../data/bindings.js';
 import { clamp, approach } from '../core/math.js';
 import { load, save } from '../core/storage.js';
+import { TouchControls } from '../ui/touchControls.js';
+
+const CONTROLS_VERSION = 2; // v2: beginner keyboard layout (Space/X collective, arrow keys)
 
 // ---------------------------------------------------------------- pure helpers
 export function shapeAxis(v, s = {}) {
@@ -27,7 +30,7 @@ export function detectPadType(id = '') {
 
 export function describeBinding(b, padType = 'xbox') {
   if (!b) return '—';
-  const key = (c) => c.replace(/^Key/, '').replace(/^Digit/, '').replace('Left', ' L').replace('Right', ' R').replace('Bracket', '[').replace('Control', 'Strg').replace('Shift', 'Umschalt').replace('Escape', 'Esc');
+  const key = (c) => c.replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→').replace(/^Key/, '').replace(/^Digit/, '').replace('Left', ' L').replace('Right', ' R').replace('Bracket', '[').replace('Control', 'Strg').replace('Shift', 'Umschalt').replace('Escape', 'Esc').replace('Backspace', 'Rücktaste').replace('Space', 'Leertaste');
   switch (b.type) {
     case 'key': return key(b.code);
     case 'keys': return `${key(b.neg)} / ${key(b.pos)}`;
@@ -73,21 +76,12 @@ export function readAxis(b, raw) {
   }
 }
 
-// ---------------------------------------------------------------- sources
-class TouchGyroSource {
-  // Prepared for a later development phase (mobile). Not active: no touch
-  // controls and no gyroscope steering are implemented yet. The interface
-  // (poll -> axes) is fixed so the source can be added without changing
-  // the rest of the input pipeline.
-  constructor() { this.available = false; this.enabled = false; }
-  poll() { return null; }
-}
-
 export class HelicopterInputComponent {
   constructor(target = window) {
     this.target = target;
     const stored = load('hs.controls', null);
-    this.bindings = stored?.bindings ? mergeBindings(DEFAULT_BINDINGS, stored.bindings) : structuredClone(DEFAULT_BINDINGS);
+    const current = stored?.version === CONTROLS_VERSION;
+    this.bindings = stored?.bindings && current ? mergeBindings(DEFAULT_BINDINGS, stored.bindings) : structuredClone(DEFAULT_BINDINGS);
     this.axisSettings = stored?.axisSettings ? { pad: { ...DEFAULT_AXIS_SETTINGS.pad, ...stored.axisSettings.pad }, kbm: { ...DEFAULT_AXIS_SETTINGS.kbm, ...stored.axisSettings.kbm } } : structuredClone(DEFAULT_AXIS_SETTINGS);
     this.helpers = { ...DEFAULT_HELPERS, ...(stored?.helpers || {}) };
     this.raw = { keys: new Set(), mouse: new Set(), wheel: 0, mouseDX: 0, mouseDY: 0, pad: null };
@@ -99,7 +93,7 @@ export class HelicopterInputComponent {
     this.padType = 'xbox';
     this.padConnected = false;
     this.capture = null; // rebinding listener
-    this.touch = new TouchGyroSource();
+    this.touch = typeof document !== 'undefined' ? new TouchControls(this) : null;
     this.enabled = true;
     this.freeLookLatched = false;
     this.state = this.emptyState();
@@ -110,7 +104,7 @@ export class HelicopterInputComponent {
     return { pilot: { pitch: 0, roll: 0, yaw: 0, collectiveRate: 0, collectiveAbs: null, trimSet: false, trimReset: false }, look: { dx: 0, dy: 0, padX: 0, padY: 0 }, pressed: new Set(), held: new Set(), raw: { pitch: 0, roll: 0, yaw: 0, collective: 0 } };
   }
 
-  persist() { save('hs.controls', { bindings: this.bindings, axisSettings: this.axisSettings, helpers: this.helpers }); }
+  persist() { save('hs.controls', { version: CONTROLS_VERSION, bindings: this.bindings, axisSettings: this.axisSettings, helpers: this.helpers }); }
 
   resetDefaults() {
     this.bindings = structuredClone(DEFAULT_BINDINGS);
@@ -125,13 +119,14 @@ export class HelicopterInputComponent {
       if (this.capture) { e.preventDefault(); this.finishCapture({ type: 'key', code: e.code }); return; }
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       this.raw.keys.add(e.code); this.tapKeys.add(e.code); this.lastDevice = 'kbm';
-      if (['Tab', 'Space', 'AltLeft', 'F1', 'F2', 'F3', 'F4', 'ArrowUp', 'ArrowDown'].includes(e.code) || e.ctrlKey) e.preventDefault();
+      if (['Tab', 'Space', 'AltLeft', 'F1', 'F2', 'F3', 'F4', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace'].includes(e.code) || e.ctrlKey) e.preventDefault();
     });
     t.addEventListener('keyup', (e) => this.raw.keys.delete(e.code));
     t.addEventListener('blur', () => { this.raw.keys.clear(); this.raw.mouse.clear(); });
     t.addEventListener('mousedown', (e) => {
       if (this.capture) { if (!this.capture.axis) { e.preventDefault(); this.finishCapture({ type: 'mouse', button: e.button }); } return; }
       if (e.target && e.target.closest && e.target.closest('.ui-layer')) return;
+      if (this.touch?.enabled && e.target?.id === 'game') return; // on-screen controller: dragging the view must not fire
       this.raw.mouse.add(e.button); this.tapMouse.add(e.button); this.lastDevice = 'kbm';
     });
     t.addEventListener('mouseup', (e) => this.raw.mouse.delete(e.button));
@@ -217,11 +212,13 @@ export class HelicopterInputComponent {
       st.pilot = { ...st.pilot, pitch: 0, roll: 0, yaw: 0, collectiveRate: 0, trimSet: false, trimReset: false };
       return st;
     }
+    // on-screen controller (phones / tablets)
+    const tp = this.touch?.poll() || null;
     // buttons -> held / pressed edges (latched taps count as held for this frame)
     const view = { ...raw, keys: new Set([...raw.keys, ...this.tapKeys]), mouse: new Set([...raw.mouse, ...this.tapMouse]) };
     this.tapKeys.clear(); this.tapMouse.clear();
     for (const action of Object.keys(BUTTON_ACTIONS)) {
-      const down = (this.bindings.buttons[action] || []).some((b) => readButton(b, view));
+      const down = (this.bindings.buttons[action] || []).some((b) => readButton(b, view)) || !!tp?.held.has(action);
       if (down) st.held.add(action);
       if (down && !this.prevButtons[action]) st.pressed.add(action);
       this.prevButtons[action] = down;
@@ -248,6 +245,10 @@ export class HelicopterInputComponent {
       if (ax[a].digital) { this.kbAxes[a] = approach(this.kbAxes[a], ax[a].v, ramp * (Math.sign(ax[a].v) !== Math.sign(this.kbAxes[a]) ? 2 : 1)); ax[a].v = this.kbAxes[a]; }
       else this.kbAxes[a] = approach(this.kbAxes[a], 0, ramp * 2);
     }
+    if (tp) for (const a of ['cyclicPitch', 'cyclicRoll', 'pedals', 'collective']) {
+      const v = tp.axes[a] || 0;
+      if (Math.abs(v) > Math.abs(ax[a].v)) ax[a] = { v, device: 'touch', digital: false, relative: false };
+    }
     // gamepad right stick doubles as look while free-look is held
     let padLookX = 0, padLookY = 0;
     if (freeLook && ax.cyclicRoll.device === 'pad') {
@@ -269,6 +270,7 @@ export class HelicopterInputComponent {
       dy: this.helpers.mouseFlight && !freeLook ? 0 : raw.mouseDY * 0.0022 * this.axisSettings.kbm.lookY.sens * (this.helpers.invertLookY ? -1 : 1),
       padX: padLookX, padY: padLookY * (this.helpers.invertLookY ? -1 : 1),
     };
+    if (tp) { st.look.dx += tp.look.dx * 0.0045 * lookSens; st.look.dy += tp.look.dy * 0.0045 * (this.helpers.invertLookY ? -1 : 1); }
     const abs = ax.collectiveAbs.device ? (ax.collectiveAbs.v + 1) / 2 : null;
     st.pilot = {
       pitch: clamp(ax.cyclicPitch.v, -1, 1),
@@ -297,6 +299,7 @@ export class HelicopterInputComponent {
   label(action) {
     const b = this.bindings.buttons[action];
     if (!b) return '';
+    if (this.lastDevice === 'touch') return { fire: 'FEUER', weaponNext: 'WAFFE', lockTarget: 'ZIEL', flare: 'FLARE', view: 'ANSICHT', radioMenu: 'FUNK', startEngines: 'START', pause: '❚❚' }[action] || '';
     const pref = this.lastDevice === 'pad' ? b.find((x) => x && (x.type === 'pad' || x.type === 'padAxisBtn')) : b.find((x) => x && x.type !== 'pad');
     return describeBinding(pref || b[0] || b[1], this.padType);
   }
@@ -305,7 +308,7 @@ export class HelicopterInputComponent {
 function mergeBindings(def, stored) {
   const out = structuredClone(def);
   for (const kind of ['axes', 'buttons']) {
-    for (const a of Object.keys(out[kind])) if (stored[kind] && Array.isArray(stored[kind][a])) out[kind][a] = [stored[kind][a][0] ?? null, stored[kind][a][1] ?? null];
+    for (const a of Object.keys(out[kind])) if (stored[kind] && Array.isArray(stored[kind][a])) out[kind][a] = [stored[kind][a][0] ?? null, stored[kind][a][1] ?? null, ...out[kind][a].slice(2)];
   }
   return out;
 }

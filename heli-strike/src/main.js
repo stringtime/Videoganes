@@ -24,6 +24,7 @@ import { SettingsUI } from './ui/settings.js';
 import { load, save } from './core/storage.js';
 import { clamp } from './core/math.js';
 import { installFog } from './game/gfx.js';
+import { Coach } from './ui/coach.js';
 import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from '../lib/addons/postprocessing/ShaderPass.js';
@@ -50,7 +51,7 @@ class Game {
     const q = new URLSearchParams(location.search);
     if (q.get('q')) this.gfx.quality = q.get('q');
     this.hudSettings = { ...structuredClone(DEFAULT_HUD), ...(stored.hud || {}), elements: { ...DEFAULT_HUD.elements, ...(stored.hud?.elements || {}) } };
-    this.opts = { loadout: 'standard', weather: 'clear', start: 'hot', assist: 2, fuel: 0.85, ...(stored.opts || {}) };
+    this.opts = { loadout: 'standard', weather: 'clear', start: 'hot', assist: 1, fuel: 0.85, ...(stored.opts || {}) };
 
     // renderer & scene
     this.canvas = $('game');
@@ -91,6 +92,7 @@ class Game {
     this.weapons = new Weapons(this);
     this.hud = new HUD($('hud'), this.hudSettings);
     this.settingsUI = new SettingsUI(this);
+    this.coach = new Coach(this);
 
     this.units = [];
     this.playerPos = new THREE.Vector3();
@@ -180,6 +182,18 @@ class Game {
     const desc = () => { $('loadoutDesc').textContent = LOADOUTS.find((l) => l.id === $('optLoadout').value).desc; };
     $('optLoadout').addEventListener('change', desc); desc();
     $('btnStart').addEventListener('click', () => this.startMission());
+    $('btnQuick').addEventListener('click', () => {
+      $('optLoadout').value = 'standard'; $('optWeather').value = 'clear'; $('optStart').value = 'hot'; $('optAssist').value = '1'; $('optFuel').value = '0.85';
+      this.input.helpers.coach = true; this.input.persist();
+      this.startMission();
+    });
+    // radio menu can be operated by tapping / clicking
+    $('radioMenu').addEventListener('click', (e) => {
+      const tx = e.target.closest('[data-tx]'), ch = e.target.closest('[data-ch]');
+      if (tx) { const o = this.mission.radioOptions()[Number(tx.dataset.tx)]; if (o) { this.mission.transmit(o[1]); this.toggleRadio(false); } }
+      else if (ch) { this.mission.radio.preset = Number(ch.dataset.ch); this.radioSel = 0; this.renderRadio(); this.audio.burst('click'); }
+      else if (e.target.closest('[data-close]')) this.toggleRadio(false);
+    });
     $('btnSettings').addEventListener('click', () => this.settingsUI.open('assist'));
     $('btnControls').addEventListener('click', () => this.settingsUI.open('controls'));
     $('btnResume').addEventListener('click', () => this.setPaused(false));
@@ -197,7 +211,7 @@ class Game {
     });
   }
 
-  lockPointer() { try { const p = this.canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed */ } }
+  lockPointer() { if (this.input.touch?.wanted()) return; try { const p = this.canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed */ } }
   unlockPointer() { if (document.pointerLockElement) { this.ignoreUnlock = true; document.exitPointerLock(); } }
 
   showMenu() {
@@ -251,7 +265,8 @@ class Game {
     await this.audio.start();
     this.lockPointer();
     this.hud.message(this.opts.start === 'cold' ? 'KALTSTART: Taste I oder Startknopf links' : 'OPERATION MOUNTAIN STRIKE', 4);
-    this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Taste R, Kanal 1).', 6);
+    this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Funk, Kanal 1).', 6);
+    this.coach.start();
   }
 
   onMissionEnd(r) {
@@ -359,8 +374,9 @@ class Game {
     if (!this.radioOpen) return;
     const p = RADIO_PRESETS[this.mission.radio.preset];
     const opts = this.mission.radioOptions();
-    $('radioMenu').innerHTML = `<h3>FUNK · ${p.name} ${p.freq}</h3>${opts.map(([t], i) => `<div style="${i === this.radioSel ? 'color:var(--accent)' : ''}"><span class="k">${i + 1}</span>${t}</div>`).join('')}
-      <div class="ch"><span class="k">F1–F4</span>Kanal: ${RADIO_PRESETS.map((r, i) => `${i + 1} ${r.name.split(' ')[0]}`).join(' · ')}</div><div class="ch"><span class="k">R</span>schließen</div>`;
+    $('radioMenu').innerHTML = `<h3>FUNK · ${p.name} ${p.freq}</h3>${opts.map(([t], i) => `<div class="rtx${i === this.radioSel ? ' sel' : ''}" data-tx="${i}"><span class="k">${i + 1}</span>${t}</div>`).join('')}
+      <div class="rch">${RADIO_PRESETS.map((r, i) => `<button class="${i === this.mission.radio.preset ? 'on' : ''}" data-ch="${i}">${i + 1} ${r.name.split(' ')[0]}</button>`).join('')}</div>
+      <div class="ch"><span class="k">F1–F4</span>Kanal wechseln · <span class="k">R</span><button class="rclose" data-close="1">schließen</button></div>`;
   }
 
   handleRadioInput(st) {
@@ -391,8 +407,18 @@ class Game {
       else this.setPaused(!this.paused);
     }
     const running = this.state === 'play' && !this.paused;
+    const tc = this.input.touch;
+    if (tc) {
+      const ph = this.sim.phys;
+      tc.sync(running && !this.player.dead, {
+        needStart: !ph.engines.every((e) => e.running && e.lever === 'FLY') && !this.sim.startSeq,
+        safe: !this.sim.sys.masterArm, weapon: { gun: 'KANONE', rkt: 'RAKETEN', msl: 'HELLFIRE' }[this.weapons.selected],
+      });
+      if (tc.zoomChanged) { tc.zoomChanged = false; this.camera3.zoom = [1, 2, 5][tc.zoomLevel]; }
+    }
     if (running) this.update(dt, st);
     else if (this.state !== 'play') { this.sim.phys.computeOutputs(this.atm, null); this.camera3.orbit.yaw += dt * 0.08; }
+    this.coach.update(dt, running && !this.player.dead && this.state === 'play');
     this.render(dt, st, running);
   }
 
@@ -455,6 +481,7 @@ class Game {
     this.syncModel();
 
     // ---- weapons, countermeasures
+    if (P.has('fire') && !sim.sys.masterArm && this.input.helpers.autoArm && !this.interact.active && !radio && !this.player.dead) this.action('masterArm');
     const firing = st.held.has('fire') && !this.interact.active && !radio;
     this.weapons.update(dt, st, firing);
     this.cmTimer -= dt;

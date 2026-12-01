@@ -77,3 +77,78 @@ td.bind .x { min-width: 0; margin-left: 4px; color: var(--muted); }
   label { grid-template-columns: 1fr; }
   .axisRow { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- menu: quick start + controls card */
+.startrow { margin-top: 16px; }
+.startrow .btn { flex: 1 1 200px; }
+.card.ctl { margin-top: 18px; }
+.ctlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 28px; }
+.ctlgrid h3 { font: 700 18px var(--display); color: var(--accent); margin: 4px 0 8px; letter-spacing: 1px; }
+.ctlgrid dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 15px; align-items: baseline; }
+.ctlgrid dt { color: var(--text); white-space: nowrap; }
+.ctlgrid dd { margin: 0; color: var(--muted); }
+kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; margin: 0 1px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--panel2); color: var(--text); font: 13px var(--mono); text-align: center; border-radius: 3px; }
+
+/* ---------- radio menu: tappable */
+#radioMenu { pointer-events: auto; z-index: 7; }
+#radioMenu .rtx { padding: 7px 6px; cursor: pointer; border-radius: 3px; }
+#radioMenu .rtx:hover, #radioMenu .rtx.sel { background: rgba(124, 255, 142, .12); color: var(--accent); }
+#radioMenu .rch { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+#radioMenu .rch button, #radioMenu .rclose { font: 13px var(--mono); background: var(--panel2); color: var(--text); border: 1px solid var(--line); padding: 6px 9px; cursor: pointer; }
+#radioMenu .rch button.on { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- flight school */
+#coach { position: fixed; top: calc(92px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: rgba(6, 12, 8, .86); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 8px 12px 10px; color: var(--text); font: 16px/1.4 var(--display); z-index: 6; }
+#coach .chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+#coach .cstep { font: 13px var(--mono); color: var(--accent); }
+#coach .cbtns { display: flex; gap: 6px; }
+#coach button { font: 13px var(--mono); background: var(--panel2); color: var(--muted); border: 1px solid var(--line); padding: 4px 9px; cursor: pointer; min-height: 30px; }
+#coach button:hover { color: var(--text); border-color: var(--accent); }
+#coach kbd { font-size: 13px; }
+
+/* ---------- on-screen controller */
+#game { touch-action: none; }
+#touch { --ts: 1; position: fixed; inset: 0; pointer-events: none; z-index: 5; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+#touch .tzone { position: absolute; bottom: 0; width: 42%; height: 62%; pointer-events: auto; touch-action: none; }
+#touch .tzone[data-side="L"] { left: 0; }
+#touch .tzone[data-side="R"] { right: 0; width: 34%; }
+#touch .stick { position: absolute; width: calc(116px * var(--ts)); height: calc(116px * var(--ts)); transform: translate(-50%, -50%); left: calc(96px * var(--ts) + env(safe-area-inset-left, 0px)); top: calc(100% - 96px * var(--ts) - env(safe-area-inset-bottom, 0px)); opacity: .55; transition: opacity .15s; }
+#touch .tzone[data-side="R"] .stick { left: calc(100% - 96px * var(--ts) - env(safe-area-inset-right, 0px)); }
+#touch .stick.on { opacity: .95; transition: none; }
+#touch .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(124, 255, 142, .7); background: radial-gradient(circle, rgba(10, 20, 12, .25) 0 45%, rgba(10, 20, 12, .5) 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
+#touch .knob { position: absolute; left: 50%; top: 50%; width: calc(50px * var(--ts)); height: calc(50px * var(--ts)); margin: calc(-25px * var(--ts)) 0 0 calc(-25px * var(--ts)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #c9ffd2, #7cff8e 45%, #3a8a45); box-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
+#touch .sl { position: absolute; font: 700 11px var(--display); letter-spacing: 1px; color: #dfffe4; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#touch .sl.t { left: 50%; top: -18px; transform: translateX(-50%); }
+#touch .sl.b { left: 50%; bottom: -18px; transform: translateX(-50%); }
+#touch .sl.l { left: -16px; top: 50%; transform: translateY(-50%); }
+#touch .sl.r { right: -16px; top: 50%; transform: translateY(-50%); }
+#touch .cap { position: absolute; left: 50%; bottom: -36px; transform: translateX(-50%); font: 12px var(--mono); color: var(--muted); text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#touch .stick.on .cap { opacity: 0; }
+#touch .tb { pointer-events: auto; touch-action: none; font: 700 14px var(--display); letter-spacing: 1px; color: var(--text); background: rgba(8, 16, 10, .62); border: 2px solid rgba(124, 255, 142, .55); border-radius: 50%; width: calc(58px * var(--ts)); height: calc(58px * var(--ts)); padding: 0; display: grid; place-items: center; }
+#touch .tb.on { background: rgba(124, 255, 142, .45); color: #062009; }
+#touch .tb[hidden] { display: none !important; }
+#touch .tact { position: absolute; right: calc(178px * var(--ts) + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto auto; grid-template-areas: "lock fire" "flare weapon"; gap: 10px; align-items: end; pointer-events: none; }
+#touch .tb-fire { grid-area: fire; width: calc(84px * var(--ts)); height: calc(84px * var(--ts)); font-size: 16px; border-color: #ff6a50; background: rgba(120, 20, 10, .55); }
+#touch .tb-fire.safe { border-style: dashed; }
+#touch .tb-fire.on { background: rgba(255, 90, 60, .8); color: #fff; }
+#touch .tb-weapon { grid-area: weapon; font-size: 11px; }
+#touch .tb-lock { grid-area: lock; }
+#touch .tb-flare { grid-area: flare; border-color: #ffb22e; }
+#touch .ttop { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); display: flex; gap: 8px; pointer-events: none; }
+#touch .ttop .tb { width: auto; min-width: 46px; height: 40px; border-radius: 6px; padding: 0 10px; font-size: 13px; }
+#touch .ttop .tb-start { border-color: #ffb22e; color: #ffd27a; animation: tpulse 1.2s ease-in-out infinite; }
+@keyframes tpulse { 50% { background: rgba(255, 178, 46, .35); } }
+#touch .trot { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, .7); color: var(--amber); padding: 10px 14px; font: 15px var(--mono); pointer-events: none; text-align: center; }
+@media (prefers-reduced-motion: reduce) { #touch .ttop .tb-start { animation: none; } }
+@media (max-height: 460px) {
+  #coach { top: calc(56px + env(safe-area-inset-top, 0px)); font-size: 14px; padding: 6px 10px; width: min(480px, calc(100vw - 260px)); }
+  #touch .tact { gap: 7px; }
+}
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: -10px 0 22px; }
+.quick .btn { font-size: 20px; padding: 12px 22px; }
+.quick .hint { flex: 1 1 260px; margin: 0; }
+#btnStart { border-color: var(--accent); }
+@media (max-height: 460px) {
+  #touch .cap { display: none; }
+  h1 { margin-top: 1vh; }
+}

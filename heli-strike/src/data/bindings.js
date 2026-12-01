@@ -53,10 +53,12 @@ const mb = (button) => ({ type: 'mouse', button });
 
 export const DEFAULT_BINDINGS = {
   axes: {
-    cyclicPitch: [keys('KeyS', 'KeyW'), pa(3, true)],
-    cyclicRoll: [keys('KeyA', 'KeyD'), pa(2)],
+    // third slot: additional keyboard keys (not shown in the binding table)
+    cyclicPitch: [keys('KeyS', 'KeyW'), pa(3, true), keys('ArrowDown', 'ArrowUp')],
+    cyclicRoll: [keys('KeyA', 'KeyD'), pa(2), keys('ArrowLeft', 'ArrowRight')],
     pedals: [keys('KeyQ', 'KeyE'), pa(0)],
-    collective: [keys('ControlLeft', 'ShiftLeft'), pa(1, true)],
+    // Space / X instead of Shift / Ctrl: Ctrl+W would close the browser tab
+    collective: [keys('KeyX', 'Space'), pa(1, true), keys('ControlLeft', 'ShiftLeft')],
     collectiveAbs: [null, null],
     lookX: [{ type: 'mouseAxis', axis: 'x' }, null],
     lookY: [{ type: 'mouseAxis', axis: 'y' }, null],
@@ -81,7 +83,7 @@ export const DEFAULT_BINDINGS = {
     interact: [k('Tab'), pb(8)],
     click: [mb(0), pb(0)],
     radioMenu: [k('KeyR'), pb(14)],
-    ackCaution: [k('KeyX'), pb(15)],
+    ackCaution: [k('Backspace'), pb(15)],
     startEngines: [k('KeyI'), null],
     parkBrake: [k('KeyP'), null],
     landingLight: [k('KeyO'), null],
@@ -126,6 +128,11 @@ export const DEFAULT_HELPERS = {
   aimAssist: true,           // gun and lock snap to nearest target near the sight
   invertLookY: false,
   vibration: true,           // gamepad rumble (where supported)
+  touchMode: 'auto',         // on-screen controller: auto (touch devices) / on / off
+  touchLayout: 'easy',       // easy: right stick flies and turns / pro: gamepad mode 2
+  touchSize: 1,
+  coach: true,               // flight school hints during the mission
+  autoArm: true,             // fire button arms the weapons when still SAFE
 };
 
 export const PAD_LABELS = {

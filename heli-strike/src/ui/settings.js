@@ -68,6 +68,7 @@ export class SettingsUI {
       ['keyboardSmoothing', 'Tastatur-Glättung (Achsen fahren weich auf)'], ['mouseFlight', 'Maus steuert Cyclic (statt Blick)'],
       ['freeLookToggle', 'Freier Blick umschalten statt halten'], ['aimAssist', 'Zielhilfe für Kanone und Zielerfassung'],
       ['invertLookY', 'Blick vertikal invertieren'], ['vibration', 'Controller-Vibration'],
+      ['coach', 'Flugschule: Schritt-für-Schritt-Hinweise'], ['autoArm', 'Waffen beim ersten Feuern automatisch scharf schalten'],
     ];
     const axisRows = ['cyclicPitch', 'cyclicRoll', 'pedals', 'collective', 'lookX', 'lookY'];
     const axisTable = (dev) => axisRows.map((a) => {
@@ -82,7 +83,11 @@ export class SettingsUI {
       const arr = kind === 'axis' ? inp.bindings.axes[a] : inp.bindings.buttons[a];
       return `<tr><td>${label}</td>${[0, 1].map((slot) => `<td class="bind"><button data-bind="${kind}.${a}.${slot}">${describeBinding(arr[slot], inp.padType)}</button><button class="x" data-clear="${kind}.${a}.${slot}" title="Löschen">✕</button></td>`).join('')}</tr>`;
     };
-    el.innerHTML = `<p class="hint">${pad} Tastatur, Maus, Xbox- und PlayStation-Controller (Standard-Belegung des Browsers). Touch- und Neigungssteuerung für Mobilgeräte ist für eine spätere Phase vorbereitet und noch nicht aktiv.</p>
+    el.innerHTML = `<p class="hint">${pad} Tastatur, Maus, Xbox- und PlayStation-Controller (Standard-Belegung des Browsers). Auf Handy und Tablet erscheint eine Bildschirm-Steuerung.</p>
+      <h3>Bildschirm-Steuerung (Handy / Tablet)</h3>
+      <label>Anzeigen <select id="tMode"><option value="auto">Automatisch bei Touchscreen</option><option value="on">Immer (auch mit Maus bedienbar)</option><option value="off">Aus</option></select></label>
+      <label>Belegung <select id="tLayout"><option value="easy">Einsteiger: rechts fliegen &amp; Kurve, links Höhe &amp; seitwärts</option><option value="pro">Profi: wie Gamepad (links Collective &amp; Pedale, rechts Cyclic)</option></select></label>
+      <label>Größe <input type="range" id="tSize" min="75" max="140" value="${Math.round((H.touchSize || 1) * 100)}"></label>
       <h3>Steuerungshilfen</h3><div class="grid3">${helpers.map(([k, t]) => `<div class="fn" style="grid-template-columns:1fr auto"><div>${t}</div><div class="sw ${H[k] ? 'on' : ''}" data-helper="${k}" role="switch" tabindex="0"></div></div>`).join('')}</div>
       <h3>Achsen – Controller</h3><table><tr><th>Achse</th><th>Empfindlichkeit</th><th>Totzone</th><th>Reaktionskurve</th><th>Invert.</th></tr>${axisTable('pad')}</table>
       <h3>Achsen – Tastatur / Maus</h3><table><tr><th>Achse</th><th>Empfindlichkeit</th><th>Totzone</th><th>Reaktionskurve</th><th>Invert.</th></tr>${axisTable('kbm')}</table>
@@ -91,6 +96,11 @@ export class SettingsUI {
       ${Object.entries(AXIS_ACTIONS).map(([a, l]) => bindRow('axis', a, l)).join('')}
       ${Object.entries(BUTTON_ACTIONS).map(([a, l]) => bindRow('button', a, l)).join('')}</table>
       <div class="row"><button class="btn" id="btnResetControls">Standardbelegung wiederherstellen</button></div>`;
+    el.querySelector('#tMode').value = H.touchMode || 'auto';
+    el.querySelector('#tLayout').value = H.touchLayout || 'easy';
+    el.querySelector('#tMode').addEventListener('change', (e) => { H.touchMode = e.target.value; inp.persist(); });
+    el.querySelector('#tLayout').addEventListener('change', (e) => { H.touchLayout = e.target.value; inp.touch?.setLayout(e.target.value); inp.persist(); });
+    el.querySelector('#tSize').addEventListener('input', (e) => { H.touchSize = Number(e.target.value) / 100; inp.persist(); });
     el.querySelectorAll('[data-helper]').forEach((b) => b.addEventListener('click', () => { H[b.dataset.helper] = !H[b.dataset.helper]; inp.persist(); this.renderControls(); }));
     el.querySelectorAll('[data-ax]').forEach((r) => r.addEventListener('input', () => {
       const [dev, a, k] = r.dataset.ax.split('.');
