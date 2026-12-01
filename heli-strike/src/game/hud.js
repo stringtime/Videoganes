@@ -214,6 +214,17 @@ export class HUD {
       }
       // ---- objective
       if (E.objectives && g.mission.activeObjective) { font(15); txt(`▸ ${g.mission.activeObjective.text}`, 16, 80 * sc, 'left'); }
+      // hoist and passengers (rescue missions)
+      const M = g.mission;
+      if (M.st) {
+        const pax = M.localPax?.() || 0;
+        if (pax) { font(15); txt(`PAX ${pax}/8`, 16, 100 * sc, 'left'); }
+        if (M.hoistLocal > 0.02) {
+          const bw = 220 * sc, bx = W / 2 - bw / 2, by = H * 0.7;
+          font(14); txt('WINDE', W / 2, by - 8 * sc);
+          ctx.strokeRect(bx, by, bw, 12 * sc); ctx.fillRect(bx, by, bw * Math.min(1, M.hoistLocal), 12 * sc);
+        }
+      }
     }
     // ---- warnings (always visible when enabled in settings, even with HUD off)
     if (E.warnings) {

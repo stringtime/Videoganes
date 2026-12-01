@@ -194,7 +194,7 @@ export class TouchControls {
     const err = this.effAgl - f.clearance;
     if (Math.abs(err) < 1.5 && Math.abs(f.rise) < 0.5) return 0; // the flight assist's own altitude hold does the fine work
     const vs = Math.max(-4, Math.min(7, Math.max(0, f.rise) + err * 0.6));
-    return vs > 0 ? vs / 7 : vs / 6;
+    return vs > 0 ? vs / (f.vsUp || 7) : vs / (f.vsDn || 6);
   }
 
   // one-stick layout: height has priority over speed. Accelerating hard tilts

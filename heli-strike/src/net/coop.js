@@ -436,6 +436,7 @@ export class Coop {
     const g = this.g, m = g.mission;
     const units = g.units.map((u) => {
       const code = Math.max(0, Math.min(100, Math.round((u.hp / u.maxHp) * 100))) | (u.known ? 128 : 0) | (u.engaged ? 256 : 0);
+      if (u.air) return [code, R1(u.pos.x), R1(u.pos.z), R2(u.heading), R1(u.pos.y), R2(u.hpitch), R2(u.hroll)];
       return u.path ? [code, R1(u.pos.x), R1(u.pos.z), R2(u.root.rotation.y)] : code;
     });
     return {
@@ -445,6 +446,7 @@ export class Coop {
       eh: this.enemyHits,
       ob: m.objectives.map((o) => (o.done ? (o.partial ? 2 : 1) : 0)),
       cur: m.current, cl: m.clearance ? 1 : 0,
+      ms: m.netState ? m.netState() : null,
       res: m.result ? [m.result.success ? 1 : 0, m.result.cause || '', Math.round(m.result.time)] : null,
       rm: this.radioOut.length ? this.radioOut : null,
     };
@@ -459,7 +461,8 @@ export class Coop {
       const code = Array.isArray(e) ? e[0] : e;
       const hp = (code & 127) / 100 * u.maxHp;
       u.known = u.known || !!(code & 128); u.engaged = !!(code & 256);
-      if (Array.isArray(e) && u.alive) { u.pos.set(e[1], g.terrain.height(e[1], e[2]), e[2]); u.root.position.copy(u.pos); u.root.rotation.y = e[3]; }
+      if (Array.isArray(e) && u.alive && u.air && e.length > 4) { u.pos.set(e[1], e[4], e[2]); u.heading = e[3]; u.hpitch = e[5] || 0; u.hroll = e[6] || 0; }
+      else if (Array.isArray(e) && u.alive) { u.pos.set(e[1], g.terrain.height(e[1], e[2]), e[2]); u.root.position.copy(u.pos); u.root.rotation.y = e[3]; }
       if (u.alive && hp <= 0) u.die(g, !this.worldSeen);
       else if (u.alive) u.hp = hp;
     });
@@ -482,6 +485,7 @@ export class Coop {
     const m = g.mission;
     if (Array.isArray(w.ob)) w.ob.forEach((v, i) => { const o = m.objectives[i]; if (o && v && !o.done) { o.done = true; o.partial = v === 2; g.audio.beep(1200, 0.15, 0.06); } });
     if (typeof w.cur === 'number') m.current = w.cur;
+    if (w.ms && typeof w.ms === 'object' && m.applyNetState) m.applyNetState(w.ms);
     m.clearance = !!w.cl;
     if (Array.isArray(w.rm)) {
       const rk = `rm:${host.peer}`;

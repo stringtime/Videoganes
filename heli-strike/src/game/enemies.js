@@ -145,6 +145,61 @@ const TYPES = {
     mesh(BOX(0.8, 0.7, 0.08), MAT.dark, 0, 2.2, 3.52, g);
     for (let i = 0; i < 3; i++) { const b = mesh(CYL(0.08, 0.08, 1.2, 5), MAT.dark, -3.5 + i * 0.4, 3.4, -3.9, g); b.rotation.x = Math.PI / 2; }
     return null; } },
+  tank: { name: 'PANZER', hp: 320, radius: 4, threat: true, range: 1600, build(g) {
+    mesh(BOX(3.4, 1.0, 6.6), MAT.green, 0, 1.05, 0, g); // hull
+    const gl = mesh(BOX(3.2, 0.7, 1.4), MAT.green, 0, 1.15, -3.6, g); gl.rotation.x = -0.6;
+    for (const sd of [-1, 1]) {
+      mesh(BOX(0.7, 1.0, 7.0), MAT.dark, sd * 1.55, 0.6, 0, g); // tracks
+      for (let i = 0; i < 6; i++) wheel(g, sd * 1.55, 0.45, -2.7 + i * 1.08, 0.42, 0.55);
+      mesh(BOX(0.9, 0.12, 6.8), MAT.green, sd * 1.6, 1.15, 0, g); // fenders
+    }
+    mesh(CYL(0.35, 0.35, 1.6, 10), MAT.dark, 0, 1.45, 3.6, g).rotation.z = Math.PI / 2; // fuel drums
+    const t = new THREE.Group(); t.position.set(0, 1.75, 0.3); g.add(t);
+    const tur = mesh(new THREE.SphereGeometry(1.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), MAT.green, 0, -0.15, 0, t); tur.scale.set(1, 0.55, 1.15);
+    const gun = mesh(CYL(0.11, 0.14, 5.2, 10), MAT.green, 0, 0.35, -3.6, t); gun.rotation.x = Math.PI / 2;
+    mesh(CYL(0.2, 0.2, 0.6, 10), MAT.dark, 0, 0.35, -6.1, t).rotation.x = Math.PI / 2;
+    mesh(CYL(0.4, 0.4, 0.3, 10), MAT.green, 0.6, 0.75, 0.3, t);
+    return t; } },
+  sam: { name: 'SAM-WERFER', hp: 180, radius: 4, threat: true, range: 5200, build(g) {
+    mesh(BOX(2.8, 1.1, 6.8), MAT.green, 0, 1.2, 0, g);
+    mesh(BOX(2.6, 1.3, 1.8), MAT.green, 0, 2.0, -2.6, g);
+    for (const z of [-2.5, -0.8, 0.9, 2.6]) for (const x of [-1.35, 1.35]) wheel(g, x, 0.55, z, 0.55, 0.4);
+    const t = new THREE.Group(); t.position.set(0, 2.05, 1.2); g.add(t);
+    mesh(CYL(0.7, 0.8, 0.4, 14), MAT.green, 0, 0.1, 0, t);
+    const rack = new THREE.Group(); rack.position.set(0, 0.75, 0); rack.rotation.x = 0.55; t.add(rack);
+    for (const x of [-0.55, 0.55]) for (const y of [0, 0.62]) { const tube = mesh(CYL(0.26, 0.26, 4.2, 12), MAT.green, x, y, -0.4, rack); tube.rotation.x = Math.PI / 2; mesh(CYL(0.2, 0.2, 0.05, 10), MAT.dark, x, y, -2.52, rack).rotation.x = Math.PI / 2; }
+    const ant = mesh(BOX(1.6, 1.0, 0.08), MAT.dark, 0, 1.0, 1.6, t); ant.rotation.x = -0.3;
+    return t; } },
+  hind: { name: 'KAMPFHUBSCHRAUBER', hp: 260, radius: 6, threat: true, range: 1500, air: true, build(g) {
+    const body = new THREE.Group(); g.add(body);
+    const fus = mesh(CYL(1.0, 1.15, 9, 14), MAT.green, 0, 0, 0, body); fus.rotation.x = Math.PI / 2; fus.scale.set(1, 1.25, 1);
+    const nose = mesh(new THREE.SphereGeometry(1.0, 14, 10), MAT.green, 0, -0.15, -4.6, body); nose.scale.set(0.9, 1.0, 1.3);
+    for (const [z, y] of [[-4.9, 0.3], [-3.3, 0.9]]) { const c = mesh(new THREE.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.glass, 0, y, z, body); c.scale.set(1, 0.9, 1.4); }
+    mesh(BOX(1.6, 0.9, 3.4), MAT.green, 0, 1.3, -0.2, body); // engines
+    const tb = mesh(CYL(0.28, 0.55, 7.5, 10), MAT.green, 0, 0.55, 7.6, body); tb.rotation.x = Math.PI / 2;
+    mesh(BOX(0.15, 2.0, 1.4), MAT.green, 0, 1.6, 11.1, body); // fin
+    for (const sd of [-1, 1]) {
+      const w = mesh(BOX(2.8, 0.12, 1.1), MAT.green, sd * 2.2, -0.2, 0.2, body); w.rotation.z = sd * -0.25;
+      for (const k of [0.7, 1.9]) { const pod = mesh(CYL(0.24, 0.24, 1.6, 10), MAT.dark, sd * (1.4 + k), -0.75 + k * 0.05, 0.1, body); pod.rotation.x = Math.PI / 2; }
+    }
+    for (const sd of [-1, 1]) mesh(BOX(0.12, 0.6, 0.12), MAT.dark, sd * 1.1, -1.3, -2, body);
+    const rotor = new THREE.Group(); rotor.position.set(0, 2.15, -0.2); body.add(rotor);
+    mesh(CYL(0.25, 0.25, 0.5, 10), MAT.dark, 0, 0, 0, rotor);
+    for (let i = 0; i < 5; i++) { const b = mesh(BOX(0.45, 0.06, 8.6), MAT.dark, 0, 0.2, 4.3, new THREE.Group()); const arm = b.parent; arm.rotation.y = i / 5 * Math.PI * 2; rotor.add(arm); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(8.6, 32), new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+    disc.rotation.x = -Math.PI / 2; disc.position.y = 0.22; rotor.add(disc);
+    const tr = new THREE.Group(); tr.position.set(0.25, 1.6, 11.3); body.add(tr);
+    for (let i = 0; i < 3; i++) { const b = mesh(BOX(0.05, 2.6, 0.2), MAT.dark, 0, 0, 0, tr); b.rotation.x = i / 3 * Math.PI; }
+    g.userData.rotor = rotor; g.userData.tailRotor = tr; g.userData.body = body;
+    return null; } },
+  tent: { name: 'ZELT', hp: 40, radius: 4, threat: false, build(g) {
+    const cg = new THREE.CylinderGeometry(2.4, 2.4, 6, 12, 1, false, -Math.PI / 2, Math.PI); cg.rotateX(-Math.PI / 2);
+    mesh(cg, MAT.canvas, 0, 0, 0, g).scale.set(1, 0.9, 1);
+    return null; } },
+  fueltank: { name: 'TREIBSTOFF', hp: 50, radius: 4, threat: false, build(g) {
+    mesh(CYL(1.6, 1.6, 6, 16), MAT.green, 0, 1.7, 0, g).rotation.z = Math.PI / 2;
+    for (const x of [-2, 2]) mesh(BOX(0.3, 1.2, 2.6), MAT.dark, x, 0.5, 0, g);
+    return null; } },
   jtac: { name: 'JTAC BRAVO', hp: 1e9, radius: 2, threat: false, friendly: true, build(g) {
     for (let i = 0; i < 4; i++) soldier(g, i * 1.1, (i % 2) * 0.8, MAT.blue, i % 2 === 1);
     // light utility vehicle
@@ -164,6 +219,7 @@ export class Unit {
     this.id = NEXT_ID++; this.type = type; this.name = opts.name || T.name;
     this.hp = T.hp; this.maxHp = T.hp; this.radius = T.radius; this.threat = T.threat; this.range = T.range || 0; this.friendly = !!T.friendly;
     this.alive = true; this.known = !!opts.known; this.group = opts.group || null;
+    this.air = !!T.air; this.score = opts.score || 0;
     this.terrain = terrain;
     this.pos = new THREE.Vector3(x, terrain.height(x, z), z);
     this.vel = new THREE.Vector3();
@@ -174,6 +230,13 @@ export class Unit {
     this.burst = 0;
     this.path = opts.path || null; this.pathT = opts.pathT || 0; this.speed = opts.speed || 0;
     this.aimPoint = new THREE.Vector3();
+    if (this.air) {
+      // attack helicopter: starts in the air, hunts the nearest Apache or patrols
+      this.alt = opts.alt || 90; this.patrol = opts.patrol || null; this.aggro = opts.aggro || 2200;
+      this.pos.y += this.alt; this.root.position.copy(this.pos);
+      this.heading = opts.heading || 0; this.hpitch = 0; this.hroll = 0; this.t = Math.random() * 10; this.strafe = Math.random() < 0.5 ? -1 : 1;
+      this.spin = 0;
+    }
   }
 
   center(out = new THREE.Vector3()) { return out.copy(this.pos).setY(this.pos.y + this.radius * 0.5); }
@@ -187,6 +250,7 @@ export class Unit {
   }
 
   die(game, quiet = false) {
+    if (this.air && this.alive) { this.falling = !quiet; if (quiet) this.root.visible = false; }
     this.alive = false; this.hp = 0;
     this.root.traverse((o) => { if (o.isMesh) o.material = MAT.wreck; });
     if (this.turret) this.turret.rotation.x = 0.4;
@@ -200,6 +264,7 @@ export class Unit {
   }
 
   update(dt, game) {
+    if (this.air) { this.updateAir(dt, game); return; }
     if (!this.alive) return;
     if (this.path && this.speed > 0 && !this.stopped) {
       this.pathT += (this.speed * dt) / this.pathLen();
@@ -227,11 +292,85 @@ export class Unit {
       if (this.cool <= 0 && d > 600) { this.cool = 14 + Math.random() * 6; game.weapons.enemyMissile(this, eye.clone(), tgt); }
       return;
     }
+    if (this.type === 'sam') {
+      // radar-guided: needs a few seconds of lock, then fires (flares help)
+      this.lockT = (this.lockT || 0) + dt;
+      if (this.cool <= 0 && this.lockT > 2.5 && d > 400) { this.cool = 12 + Math.random() * 5; this.lockT = 0; game.weapons.enemyMissile(this, eye.clone().setY(eye.y + 2.5), tgt); }
+      return;
+    }
+    if (this.type === 'tank') {
+      if (this.cool <= 0) { this.cool = 4.5 + Math.random() * 2; game.weapons.enemyBullet(this, eye.clone().setY(eye.y + 1.4), d, tgt); game.effects.muzzle(eye.clone().setY(eye.y + 1.4)); }
+      return;
+    }
     if (this.cool <= 0) { this.burst = this.type === 'zu23' ? 1.4 : 1.0; this.cool = 3 + Math.random() * 3; }
     if (this.burst > 0) {
       this.burst -= dt;
       this.fireAcc = (this.fireAcc || 0) + dt * (this.type === 'zu23' ? 16 : 9);
       while (this.fireAcc >= 1) { this.fireAcc -= 1; game.weapons.enemyBullet(this, eye.clone(), d, tgt); }
+    }
+  }
+
+  // attack helicopter (adapted from Stahlfalke): approach, circle and strafe
+  updateAir(dt, game) {
+    const ud = this.root.userData;
+    this.spin += dt * 28;
+    if (ud.rotor) ud.rotor.rotation.y = this.spin;
+    if (ud.tailRotor) ud.tailRotor.rotation.x = this.spin * 2;
+    const T = this.terrain;
+    if (this.falling) {
+      this.vel.y -= 9.81 * dt; this.pos.addScaledVector(this.vel, dt); this.heading += dt * 5;
+      this.root.position.copy(this.pos); this.root.rotation.set(0.3, this.heading, 0.4, 'YXZ');
+      game.effects.smoke(this.pos, new THREE.Vector3(0, 2, 0), 1.2);
+      const gh = T.height(this.pos.x, this.pos.z);
+      if (this.pos.y < gh + 1) {
+        this.pos.y = gh; this.falling = false; this.vel.set(0, 0, 0); this.root.position.copy(this.pos);
+        game.effects.explosion(this.pos.clone().setY(gh + 2), 1.6); game.effects.addBurning(this.pos, 40);
+        game.audio.burst('explosion', 1, game.distToPlayer(this.pos));
+      }
+      return;
+    }
+    if (!this.alive) return;
+    if (this.netDriven) { this.root.position.copy(this.pos); this.root.rotation.set(-this.hpitch, this.heading, -this.hroll, 'YXZ'); return; }
+    this.t += dt; this.cool -= dt;
+    const tgt = game.coop?.active && game.coop.inGame ? game.coop.nearestHeli(this.pos) : (game.player.dead ? null : { pos: game.playerPos, vel: game.heliVel, id: null, local: true });
+    const toT = tgt ? tgt.pos.clone().sub(this.pos) : new THREE.Vector3();
+    const r = toT.length();
+    const hunting = !!tgt && r < this.aggro;
+    const goal = new THREE.Vector3();
+    if (hunting) {
+      if (r > 420) goal.copy(tgt.pos);
+      else { const a = Math.atan2(this.pos.z - tgt.pos.z, this.pos.x - tgt.pos.x) + this.strafe * 0.6; goal.set(tgt.pos.x + Math.cos(a) * 320, 0, tgt.pos.z + Math.sin(a) * 320); if (Math.random() < dt * 0.1) this.strafe *= -1; }
+    } else if (this.patrol) { const a = this.t * 0.15; goal.set(this.patrol.x + Math.cos(a) * 300, 0, this.patrol.z + Math.sin(a) * 300); }
+    else goal.copy(this.pos);
+    const gNow = T.height(this.pos.x, this.pos.z) + 40, gAhead = T.height(this.pos.x + this.vel.x * 3, this.pos.z + this.vel.z * 3) + 40;
+    goal.y = Math.max(gNow, gAhead, hunting ? tgt.pos.y + 15 : gNow + this.alt * 0.5);
+    const want = goal.sub(this.pos); const L = want.length();
+    want.multiplyScalar(Math.min(48, L * 0.4) / Math.max(L, 1));
+    const acc = want.sub(this.vel); if (acc.length() > 14) acc.setLength(14);
+    this.vel.addScaledVector(acc, dt); this.pos.addScaledVector(this.vel, dt);
+    // never into the mountain: hard floor with look-ahead
+    const floor = Math.max(T.height(this.pos.x, this.pos.z), T.height(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5)) + 18;
+    if (this.pos.y < floor) { this.pos.y += Math.min(floor - this.pos.y, 30 * dt + (floor - this.pos.y) * 0.2); this.vel.y = Math.max(this.vel.y, 0); }
+    const look = hunting && r < 900 ? toT : this.vel;
+    const hd = Math.atan2(-look.x, -look.z);
+    let dh = hd - this.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    this.heading += clamp(dh, -dt * 1.4, dt * 1.4);
+    const fx = -Math.sin(this.heading), fz = -Math.cos(this.heading);
+    const af = acc.x * fx + acc.z * fz, ar = acc.x * -fz + acc.z * fx;
+    this.hpitch += (clamp(af / 14, -1, 1) * 0.35 - this.hpitch) * dt * 3;
+    this.hroll += (clamp(ar / 14, -1, 1) * 0.4 - this.hroll) * dt * 3;
+    this.root.position.copy(this.pos); this.root.rotation.set(-this.hpitch, this.heading, -this.hroll, 'YXZ');
+    // gun runs when the Apache is in front
+    this.engaged = false;
+    if (!hunting || r > this.range) return;
+    const eye = this.pos.clone().add(new THREE.Vector3(fx * 5, -1.2, fz * 5));
+    const ang = Math.acos(clamp((toT.x * fx + toT.z * fz) / Math.max(1, Math.hypot(toT.x, toT.z)), -1, 1));
+    if (ang > 0.35 || !T.lineOfSight(eye, tgt.pos, 1.5)) return;
+    this.engaged = true; this.known = true;
+    if (this.cool <= 0) { this.burst = 1.2; this.cool = 2.6 + Math.random() * 1.8; }
+    if (this.burst > 0) {
+      this.burst -= dt; this.fireAcc = (this.fireAcc || 0) + dt * 10;
+      while (this.fireAcc >= 1) { this.fireAcc -= 1; game.weapons.enemyBullet(this, eye.clone(), r, tgt); }
     }
   }
 

@@ -20,6 +20,7 @@ export class HelicopterSim {
     this.ext = { missile: false, radarLock: false };
     this.startSeq = null;
     this.time = 0;
+    this.flightModel = 'arcade'; // 'arcade' (simple, default) or 'sim' (full simulation)
   }
 
   reset(opts = {}) {
@@ -62,7 +63,10 @@ export class HelicopterSim {
     const pin = { ...pilot, brake: this.sys.parkBrake };
     const ctl = a.update(dt, pin, p, avail);
     if (d.destroyed) { ctl.collective *= 0.2; }
-    p.step(dt, ctl, atm, d.modifiers());
+    if (this.flightModel === 'arcade') {
+      // simple model: the pilot's input goes straight in, no assist layer needed
+      p.arcadeStep(dt, pin, atm, d.modifiers(), d.destroyed);
+    } else p.step(dt, ctl, atm, d.modifiers());
     const slope = p.out.weightOnWheels ? this.slopeAt(atm) > 10 : false;
     d.update(dt, p, {
       missile: this.ext.missile, radarLock: this.ext.radarLock, masterArm: this.sys.masterArm,

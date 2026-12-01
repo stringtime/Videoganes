@@ -24,6 +24,9 @@
       <div class="grid2">
         <div class="card">
           <h2>Einsatz</h2>
+          <label>Mission <select id="optMission"></select></label>
+          <label>Flugmodell <select id="optModel"><option value="arcade">Arcade – einfach (wie Stahlfalke)</option><option value="sim">Simulation – realistisch</option></select></label>
+          <p class="hint" id="modelDesc"></p>
           <label>Beladung <select id="optLoadout"></select></label>
           <p class="hint" id="loadoutDesc"></p>
           <label>Wetter <select id="optWeather"></select></label>
@@ -34,14 +37,9 @@
         </div>
         <div class="card">
           <h2>Briefing</h2>
-          <ol class="brief">
-            <li>Von <b>FOB Falke</b> starten (Funk Kanal 1 TURM: Abflug anfordern).</li>
-            <li>Über den <b>Taleingang</b> zum <b>Adlerpass</b>: Flak ZU-23 und MANPADS ausschalten.</li>
-            <li>Den <b>Nachschubkonvoi</b> im Tal stoppen.</li>
-            <li><b>JTAC Bravo</b> (Kanal 3) einchecken, Ziele markieren lassen, <b>Gehöft Hammer</b> säubern.</li>
-            <li>Zur FOB zurückkehren und landen. <b>FARP Sattel</b>: Betanken und Munition (Parkbremse setzen).</li>
-          </ol>
-          <p class="hint">Die Luft am Berg ist dünn: hohe Lasten + hohe Temperatur = wenig Leistungsreserve. Drehmoment beobachten.</p>
+          <p class="sub" id="briefTitle"></p>
+          <ol class="brief" id="briefList"></ol>
+          <p class="hint">Gerettete bringst du zur FOB: auf dem H landen, dann steigen sie aus. Auf dem H wird auch aufmunitioniert und repariert.</p>
           <div class="row"><button class="btn" id="btnSettings">Einstellungen</button><button class="btn" id="btnControls">Steuerung</button></div>
         </div>
       </div>
@@ -119,7 +117,7 @@
     <div class="menuInner small">
       <h2 id="debriefTitle"></h2>
       <div id="debriefBody"></div>
-      <div class="row"><button class="btn primary" id="btnAgain">Nochmal</button><button class="btn" id="btnMenu2">Hauptmenü</button></div>
+      <div class="row"><button class="btn primary" id="btnNext" hidden>Nächster Einsatz ▶</button><button class="btn" id="btnAgain">Nochmal</button><button class="btn" id="btnMenu2">Hauptmenü</button></div>
     </div>
   </section>
 

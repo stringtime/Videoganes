@@ -18,6 +18,10 @@ export const SITES = {
   jtac:    { x: 1400, z: -4300, r: 35, blend: 90, label: 'JTAC BRAVO' },
   compound:{ x: 2300, z: -5100 + 400, r: 75, blend: 130, label: 'GEHÖFT HAMMER' },
   radar:   { x: -2200, z: -3900, r: 30, blend: 100, label: 'RADAR' },
+  // sites of the additional missions
+  hikers:  { x: -1900, z: -600, r: 28, blend: 90, label: 'GRAT' },
+  crash:   { x: 3000, z: -1000, r: 32, blend: 100, label: 'ABSTURZSTELLE' },
+  fortress:{ x: 2600, z: -2800, r: 95, blend: 150, label: 'FESTUNG' },
 };
 
 // Valley floor path (the road follows it)

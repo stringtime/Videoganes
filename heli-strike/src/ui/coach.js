@@ -74,9 +74,15 @@ const STEPS = [
     }[d]),
   },
   {
+    id: 'hoist',
+    when: (g) => g.mission.activeObjective?.id === 'pick',
+    done: (g) => (g.mission.localPax?.() || 0) > 0 || g.mission.activeObjective?.id !== 'pick',
+    text: () => 'Bergung: Fliege zur Raute ◇ und zum farbigen Rauch. Darüber tief (unter 25 m) und langsam schweben – die Winde holt die Personen nacheinander an Bord.',
+  },
+  {
     id: 'weapons',
     one: `Kampf: ${K('FEUER')} halten – das nächste Ziel wird automatisch erfasst und getroffen. ${K('ZIEL')} springt zum nächsten Ziel, ein roter Pfeil zeigt, wo es liegt. ${K('WAFFE')} wechselt, ${K('FLARE')} bei Raketenwarnung.`,
-    when: (g) => ['pass', 'convoy', 'compound'].includes(g.mission.activeObjective?.id),
+    when: (g) => ['pass', 'convoy', 'compound'].includes(g.mission.activeObjective?.id) || !!g.mission.activeObjective?.combat,
     done: (g, s) => s.t > 30 || g.stats.kills > 0,
     text: (d, p, g) => ({
       kbm: `Kampf: Die Kanone zielt dorthin, wohin du schaust. ${K('Linksklick')} feuert, ${K('F')} wechselt Kanone / Raketen / Hellfire, ${K('Rechtsklick')} erfasst ein Ziel für die Hellfire. Raketenwarnung: ${K('C')} Täuschkörper.`,
@@ -87,7 +93,7 @@ const STEPS = [
   {
     id: 'land',
     one: `Landen: Über dem H anhalten (Stick zurück), dann ${K('▼')} halten. Die Landungshilfe fängt dich kurz vor dem Boden ab.`,
-    when: (g) => g.mission.activeObjective?.id === 'rtb',
+    when: (g) => g.mission.activeObjective?.id === 'rtb' || (!!g.mission.activeObjective?.rtb && (g.mission.localPax?.() || 0) > 0),
     done: (g) => !!g.mission.result,
     text: (d) => ({
       kbm: `Landen: Über dem H anhalten (${K('S')} bremst), dann mit ${K('X')} langsam sinken. Die Landungshilfe fängt dich kurz vor dem Boden ab.`,

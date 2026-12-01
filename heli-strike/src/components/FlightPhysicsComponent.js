@@ -57,6 +57,8 @@ export class FlightPhysicsComponent {
     this.act = { pitch: 0, roll: 0, yaw: 0, collective };
     this.events.length = 0;
     this.time = 0; this.lastSink = 0; this.vrs = 0; this.gload = 1;
+    this.accel = new V3(0, 0, 0);
+    this.arc = { pitch: 0, roll: 0, yawRate: 0, heading: heading * DEG, landed: y == null };
     this.updateMass();
     this.computeOutputs(null, null);
   }
@@ -136,6 +138,114 @@ export class FlightPhysicsComponent {
       this.substep(h, controls, atm, dmg);
       t -= h;
     }
+    this.updateMass();
+    this.computeOutputs(atm, dmg);
+  }
+
+  // ------------------------------------------------------------ arcade model
+  // Simple, forgiving flight model (taken over from "Stahlfalke"):
+  //  - stick = attitude: release it and the helicopter levels out and brakes
+  //  - collective = climb rate: centred holds the height, no power limits
+  //  - banking turns the nose by itself (coordinated turns)
+  // Engines, fuel, stores, damage and all outputs stay the same as in the
+  // simulation, so displays, missions, co-op and damage keep working.
+  arcadeStep(dt, pilot, atm, dmg = NO_DAMAGE, destroyed = false) {
+    this.events.length = 0;
+    const d = this.def, A = this.arc, E = d.engines;
+    this.time += dt;
+    const ys = (x, t, r) => x + (t - x) * (1 - Math.exp(-r * dt));
+    // engines: simple start, spool and governor
+    const fuelLeft = this.totalFuel() > 0;
+    this.engines.forEach((e, i) => {
+      if (dmg.engineFlameout[i] || dmg.engine[i] <= 0.02 || !fuelLeft) { e.running = false; e.starting = false; }
+      if (e.lever === 'OFF') { e.running = false; e.starting = false; }
+      else if (!e.running && fuelLeft && !dmg.engineFlameout[i] && dmg.engine[i] > 0.02) {
+        e.starting = true; e.startT += dt; e.ng = Math.min(0.6, e.startT / 14);
+        if (e.startT > 9) { e.running = true; e.starting = false; }
+      }
+      e.ng = e.running ? ys(e.ng, e.lever === 'FLY' ? 1 : 0.68, 1.2) : e.starting ? e.ng : ys(e.ng, 0, 0.4);
+    });
+    const fly = this.engines.filter((e) => e.running && e.lever === 'FLY').length;
+    const idle = this.engines.some((e) => e.running);
+    const nrT = fly ? 1 : idle ? 0.65 : 0;
+    let nr = this.omegaR / d.rotor.omega;
+    nr = nr < nrT ? Math.min(nrT, nr + dt * 0.33) : Math.max(nrT, nr - dt * (fly || idle ? 0.33 : 0.06));
+    this.omegaR = nr * d.rotor.omega;
+    let rpmF = clamp((nr - 0.55) / 0.45, 0, 1) * (fly === 1 ? 0.8 : 1) * (0.5 + 0.5 * dmg.mainRotor) * (0.6 + 0.4 * dmg.transmission);
+    if (destroyed) rpmF *= 0.2;
+    // pilot input
+    let cr = clamp(pilot.collectiveRate || 0, -1, 1);
+    if (pilot.collectiveAbs !== null && pilot.collectiveAbs !== undefined) cr = clamp(pilot.collectiveAbs * 2 - 1, -1, 1);
+    const sp = clamp(pilot.pitch || 0, -1, 1), sr = clamp(pilot.roll || 0, -1, 1), sy = clamp(pilot.yaw || 0, -1, 1);
+    const hyd = 0.45 + 0.55 * dmg.hydraulics;
+    const pitch0 = A.pitch, roll0 = A.roll;
+    const stay = A.landed && cr <= 0.05;
+    A.pitch = ys(A.pitch, stay ? 0 : sp * 0.52, 2.6 * hyd);
+    A.roll = ys(A.roll, stay ? 0 : sr * 0.62, 3.2 * hyd);
+    const gs = Math.hypot(this.vel.x, this.vel.z);
+    let yawT = A.landed ? 0 : (sy * 1.15 + A.roll * clamp(gs / 25, 0, 1) * 1.1) * (0.35 + 0.65 * dmg.tailRotor);
+    if (dmg.tailRotor < 0.25 && !A.landed) yawT += (0.25 - dmg.tailRotor) * 4 * rpmF; // tail rotor shot away: the fuselage spins
+    A.yawRate = ys(A.yawRate, yawT, 4);
+    A.heading += A.yawRate * dt;
+    this.q.setFromEuler(-A.heading, -A.pitch, -A.roll);
+    this.omega.set(-(A.pitch - pitch0) / dt, -A.yawRate, -(A.roll - roll0) / dt);
+    // vertical: collective commands the climb rate
+    const up = this.q.rotate(new V3(0, 1, 0));
+    let vsT = cr > 0 ? cr * 12 : cr * 10;
+    // soft touchdown: close to the ground the sink rate is limited automatically
+    if (vsT < 0 && atm) {
+      const aglNow = this.pos.y + d.gear.points[0].y - atm.groundHeight(this.pos.x, this.pos.z);
+      vsT = Math.max(vsT, -(0.9 + Math.max(0, aglNow) * 0.55));
+    }
+    const f = clamp((G + (vsT - this.vel.y) * 2.2) / Math.max(up.y, 0.35), 0, 24) * rpmF;
+    const a = up.clone().scale(f); a.y -= G;
+    // drag: strong braking when the stick is centred
+    const m = this.vel.len(), centred = 1 - Math.min(1, (Math.abs(sp) + Math.abs(sr)) * 3);
+    const kd = 0.045 + m * 8e-4 + centred * 0.35 + (this.storeDrag || 0) * 0.004;
+    a.x -= this.vel.x * kd; a.z -= this.vel.z * kd; a.y -= this.vel.y * 0.05;
+    if (atm) { const w = atm.wind(this.pos, this._wind || (this._wind = new V3())); a.x += w.x * 0.03; a.z += w.z * 0.03; }
+    const fin = Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z);
+    if (!fin) a.set(0, 0, 0);
+    this.accel = a;
+    this.vel.addScaled(a, dt);
+    this.pos.addScaled(this.vel, dt);
+    // ground
+    const gearH = -d.gear.points[0].y;
+    const ground = atm ? atm.groundHeight(this.pos.x, this.pos.z) : 0;
+    let onGround = false;
+    if (this.pos.y - gearH <= ground) {
+      onGround = true;
+      const sink = -this.vel.y;
+      if (!A.landed && sink > 7) this.events.push({ type: 'hardLanding', sink: d.gear.safeSink + (sink - 7) * 1.2, gear: 'main' });
+      if (!A.landed && gs > 18) this.events.push({ type: 'collision', speed: (gs - 12) * 1.1, part: 'nose' });
+      this.pos.y = ground + gearH;
+      if (this.vel.y < 0) this.vel.y = 0;
+      const k = Math.exp(-6 * dt); this.vel.x *= k; this.vel.z *= k;
+      A.landed = vsT <= 1 || nr < 0.9;
+    } else A.landed = false;
+    this.onGround = onGround;
+    this.contact = d.gear.points.map(() => onGround);
+    this.contactForce = onGround ? this.mass * G : 0;
+    this.lastSink = onGround ? 0 : this.lastSink;
+    // power, torque, fuel (for the displays)
+    this.thrust = f * this.mass;
+    this.torqueFrac = rpmF > 0 && !onGround ? Math.min(1, 0.18 + 0.5 * f / G) : rpmF > 0 ? 0.18 : 0;
+    this.powerReq = this.torqueFrac * E.maxPower * E.count;
+    let flow = 0;
+    const running = this.engines.filter((e) => e.running).length || 1;
+    for (const e of this.engines) {
+      e.power = e.running ? this.powerReq / running : 0;
+      e.torque = e.running ? this.torqueFrac : 0;
+      e.tgt = ys(e.tgt, e.running ? 420 + 380 * this.torqueFrac : e.starting ? 520 : 15, 1.5);
+      e.fuelFlow = e.running || e.starting ? (d.fuel.idleFlow + e.power * d.fuel.sfc) / 3600 : 0;
+      flow += e.fuelFlow;
+    }
+    this.fuelFlow = flow;
+    if (flow > 0) this.drawFuel(flow * dt);
+    if (dmg.fuelLeak > 0) this.leakFuel(dmg.fuelLeak * dt);
+    const specific = this.accel.clone(); specific.y += G;
+    this.gload = this.q.invRotate(specific).y / G;
+    this.vrs = 0;
     this.updateMass();
     this.computeOutputs(atm, dmg);
   }

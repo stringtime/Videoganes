@@ -18,7 +18,8 @@ import { makeApacheModel } from './game/apacheModel.js';
 import { buildCockpit } from './game/cockpitModel.js';
 import { Effects } from './game/effects.js';
 import { Weapons } from './game/weapons.js';
-import { Mission, RADIO_PRESETS } from './game/mission.js';
+import { RADIO_PRESETS } from './game/mission.js';
+import { MISSIONS, createMission } from './game/missions.js';
 import { HUD, DEFAULT_HUD } from './game/hud.js';
 import { SettingsUI } from './ui/settings.js';
 import { load, save } from './core/storage.js';
@@ -52,7 +53,9 @@ class Game {
     const q = new URLSearchParams(location.search);
     if (q.get('q')) this.gfx.quality = q.get('q');
     this.hudSettings = { ...structuredClone(DEFAULT_HUD), ...(stored.hud || {}), elements: { ...DEFAULT_HUD.elements, ...(stored.hud?.elements || {}) } };
-    this.opts = { loadout: 'standard', weather: 'clear', start: 'hot', assist: 1, fuel: 0.85, ...(stored.opts || {}) };
+    this.opts = { loadout: 'standard', weather: 'clear', start: 'hot', assist: 1, fuel: 0.85, mission: 'mountain', model: 'arcade', ...(stored.opts || {}) };
+    if (!stored.opts?.model) this.opts.model = 'arcade';
+    this.missionObjects = [];
 
     // renderer & scene
     this.canvas = $('game');
@@ -122,6 +125,21 @@ class Game {
     window.__hs = this; // test / debug hook
   }
 
+  fillMissionList() {
+    const done = load('hs.missionsDone', []);
+    const el = $('optMission');
+    el.innerHTML = MISSIONS.map((m, i) => `<option value="${m.id}">${i + 1}. ${m.name} – ${m.sub}${done.includes(m.id) ? ' ✔' : ''}</option>`).join('');
+    el.value = MISSIONS.some((m) => m.id === this.opts.mission) ? this.opts.mission : 'mountain';
+    this.showBriefing();
+  }
+
+  showBriefing() {
+    const m = MISSIONS.find((x) => x.id === $('optMission').value) || MISSIONS[0];
+    $('briefTitle').textContent = m.title;
+    const ol = $('briefList'); ol.innerHTML = '';
+    for (const line of m.brief) { const li = document.createElement('li'); li.textContent = line; ol.appendChild(li); }
+  }
+
   // ------------------------------------------------------------ settings
   restoreAssist(a) {
     const as = this.sim.assist;
@@ -181,11 +199,16 @@ class Game {
     sel('optWeather', Object.values(WEATHER).map((w) => [w.id, w.label]), this.opts.weather);
     sel('optAssist', [1, 2, 3, 4].map((n) => [n, `${n} – ${ASSIST_LEVELS[n].label}`]), this.opts.assist);
     $('optStart').value = this.opts.start; $('optFuel').value = String(this.opts.fuel);
+    this.fillMissionList();
+    $('optModel').value = this.opts.model;
+    const modelHint = () => { $('modelDesc').textContent = $('optModel').value === 'arcade' ? 'Einfach wie in Stahlfalke: Stick = Neigung, loslassen bremst und richtet auf, Höhenregler = Steigen/Sinken. Keine Leistungsgrenzen.' : 'Volle Hubschrauber-Simulation mit Drehmoment, Rotordrehzahl und Flughilfen-Stufen.'; $('optAssist').closest('label').style.opacity = $('optModel').value === 'arcade' ? 0.45 : 1; };
+    $('optModel').addEventListener('change', modelHint); modelHint();
+    $('optMission').addEventListener('change', () => this.showBriefing());
     const desc = () => { $('loadoutDesc').textContent = LOADOUTS.find((l) => l.id === $('optLoadout').value).desc; };
     $('optLoadout').addEventListener('change', desc); desc();
     $('btnStart').addEventListener('click', () => this.startMission());
     $('btnQuick').addEventListener('click', () => {
-      $('optLoadout').value = 'standard'; $('optWeather').value = 'clear'; $('optStart').value = 'hot'; $('optAssist').value = '1'; $('optFuel').value = '0.85';
+      $('optLoadout').value = 'standard'; $('optWeather').value = 'clear'; $('optStart').value = 'hot'; $('optAssist').value = '1'; $('optFuel').value = '0.85'; $('optModel').value = 'arcade';
       this.input.helpers.coach = true; this.input.persist();
       this.startMission();
     });
@@ -204,6 +227,11 @@ class Game {
     $('btnRestart').addEventListener('click', () => this.startMission());
     $('btnQuit').addEventListener('click', () => this.showMenu());
     $('btnAgain').addEventListener('click', () => this.startMission());
+    $('btnNext').addEventListener('click', () => {
+      const i = MISSIONS.findIndex((m) => m.id === $('optMission').value);
+      if (i >= 0 && i < MISSIONS.length - 1) { $('optMission').value = MISSIONS[i + 1].id; this.showBriefing(); }
+      this.startMission();
+    });
     $('btnMenu2').addEventListener('click', () => this.showMenu());
     this.canvas.addEventListener('click', () => { if (this.state === 'play' && !this.paused && !this.interact.active) this.lockPointer(); });
     document.addEventListener('pointerlockchange', () => {
@@ -282,6 +310,10 @@ class Game {
     const fob = SITES.fob;
     for (const u of this.units) this.scene.remove(u.root);
     this.units = [];
+    for (const o of this.missionObjects) this.scene.remove(o);
+    this.missionObjects = [];
+    if (this.effects?.burning) this.effects.burning.length = 0;
+    this.sim.flightModel = this.opts.model === 'sim' ? 'sim' : 'arcade';
     this.weapons.reset();
     this.atm.setWeather(WEATHER[this.opts.weather] || WEATHER.clear);
     this.world.setWeather(this.atm.weather);
@@ -291,7 +323,7 @@ class Game {
     this.restoreAssist(keepAssist);
     this.sim.phys.computeOutputs(this.atm, null);
     this.model.setStores(this.sim.phys.stations);
-    this.mission = new Mission(this);
+    this.mission = createMission(this, this.opts.mission);
     this.mission.spawn();
     this.player.dead = false;
     this.stats = { shots: 0, missiles: 0, kills: 0 };
@@ -304,13 +336,14 @@ class Game {
     const pick = (id, v, ok) => { if (ok.includes(String(v))) $(id).value = String(v); };
     pick('optLoadout', o.loadout, LOADOUTS.map((l) => l.id)); pick('optWeather', o.weather, Object.keys(WEATHER));
     pick('optStart', o.start, ['hot', 'cold']); pick('optFuel', o.fuel, ['1', '0.85', '0.6', '0.35']);
+    pick('optMission', o.mission, MISSIONS.map((m) => m.id)); pick('optModel', o.model, ['arcade', 'sim']);
     this.startMission({ helis: o.helis === 2 ? 2 : 1, fromHost: true });
   }
 
   async startMission(extra = {}) {
     const C = this.coop;
     if (C.active && C.seat && !C.isHost && !extra.fromHost) { this.coopNote('Den Einsatz startet der Pilot von Apache 1 – du steigst automatisch ein.'); return; }
-    this.opts = { loadout: $('optLoadout').value, weather: $('optWeather').value, start: $('optStart').value, assist: Number($('optAssist').value), fuel: Number($('optFuel').value) };
+    this.opts = { loadout: $('optLoadout').value, weather: $('optWeather').value, start: $('optStart').value, assist: Number($('optAssist').value), fuel: Number($('optFuel').value), mission: $('optMission').value, model: $('optModel').value };
     if (C.active && C.seat) {
       C.beginMission();
       if (C.isHost) this.opts = { ...this.opts, ...C.hostStart(this.opts) };
@@ -325,9 +358,11 @@ class Game {
     this.state = 'play'; this.paused = false;
     await this.audio.start();
     this.lockPointer();
-    this.hud.message(this.opts.start === 'cold' ? 'KALTSTART: Taste I oder Startknopf links' : 'OPERATION MOUNTAIN STRIKE', 4);
+    this.hud.messages.length = 0; this.hud.radio.length = 0;
+    const meta = MISSIONS.find((m) => m.id === this.opts.mission) || MISSIONS[0];
+    this.hud.message(this.opts.start === 'cold' ? 'KALTSTART: Taste I oder Startknopf links' : meta.title, 4);
     if (C.isGunner) this.hud.message(`${SEAT_LABEL[C.seat].toUpperCase()}: ZIELEN UND FEUERN`, 5);
-    else this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Funk, Kanal 1).', 6);
+    else if (meta.id === 'mountain') this.radioMessage('TURM', 'Turm Falke: Rotor 1, Funkcheck. Abflug auf Anforderung (Funk, Kanal 1).', 6);
     this.coach.start();
   }
 
@@ -338,9 +373,12 @@ class Game {
       this.unlockPointer(); this.interact.setActive(false);
       $('debrief').hidden = false;
       $('debriefTitle').textContent = r.success ? 'EINSATZ ERFOLGREICH' : 'EINSATZ GESCHEITERT';
+      if (r.success) { const done = load('hs.missionsDone', []); if (!done.includes(this.opts.mission)) { done.push(this.opts.mission); save('hs.missionsDone', done); this.fillMissionList(); } }
+      const idx = MISSIONS.findIndex((m) => m.id === this.opts.mission);
+      $('btnNext').hidden = !(r.success && idx >= 0 && idx < MISSIONS.length - 1);
       const obj = this.mission.objectives.map((o) => `<div>${o.done ? (o.partial ? '◐' : '✔') : '✘'} ${o.text}</div>`).join('');
       $('debriefBody').innerHTML = `${r.cause ? `<p class="hint">Ursache: ${r.cause}</p>` : ''}<div class="log" style="color:var(--text)">${obj}</div>
-        <p class="hint">Einsatzzeit ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')} · Ziele zerstört ${this.stats.kills} · Hellfire ${this.stats.missiles} · Schuss 30 mm ${this.stats.shots} · Zustand ${Math.round(this.sim.damage.overall() * 100)} %</p>`;
+        <p class="hint">Einsatzzeit ${Math.floor(r.time / 60)}:${String(Math.floor(r.time % 60)).padStart(2, '0')} · Ziele zerstört ${this.stats.kills}${this.mission.st ? ` · Gerettet ${this.mission.st.rescued}` : ''} · Hellfire ${this.stats.missiles} · Schuss 30 mm ${this.stats.shots} · Zustand ${Math.round(this.sim.damage.overall() * 100)} %</p>`;
     }, r.success ? 1500 : 3500);
   }
 
@@ -506,8 +544,8 @@ class Game {
     let ground = here;
     for (const k of [1, 2, 3, 5]) ground = Math.max(ground, this.terrain.height(P.x + V.x * k, P.z + V.z * k));
     const rise = (this.terrain.height(P.x + V.x * 1.5, P.z + V.z * 1.5) - here) / 1.5; // m/s the ground comes up under us
-    const A = this.sim.assist.cfg.altitude;
-    tc.flight = { agl: o.agl, clearance: Math.min(o.agl, P.y - ground + gearOff), rise, gs: Math.hypot(V.x, V.z), torque: o.torque, vs: o.vs, onGround: !!o.weightOnWheels, vsCmd: A.enabled && A.strength >= 0.8 };
+    const A = this.sim.assist.cfg.altitude, arcade = this.sim.flightModel === 'arcade';
+    tc.flight = { agl: o.agl, clearance: Math.min(o.agl, P.y - ground + gearOff), rise, gs: Math.hypot(V.x, V.z), torque: arcade ? 0 : o.torque, vs: o.vs, onGround: !!o.weightOnWheels, vsCmd: arcade || (A.enabled && A.strength >= 0.8), vsUp: arcade ? 12 : 7, vsDn: arcade ? 10 : 6 };
     this.weapons.autoAim = tc.enabled;
   }
 
@@ -587,7 +625,7 @@ class Game {
     // ---- world
     const C = this.coop, authority = !C.inGame || C.isHost;
     if (authority) { for (const u of this.units) u.update(dt, this); this.mission.update(dt); }
-    else { for (const u of this.units) u.aimVisual(this); this.mission.time += dt; if (this.mission.radio.txT > 0 && (this.mission.radio.txT -= dt) <= 0) this.mission.radio.tx = false; }
+    else { for (const u of this.units) { if (u.air) { u.netDriven = true; u.updateAir(dt, this); } else u.aimVisual(this); } this.mission.visual?.(dt); this.mission.time += dt; if (this.mission.radio.txT > 0 && (this.mission.radio.txT -= dt) <= 0) this.mission.radio.tx = false; }
     if (this.mission.radio) this.mission.radio.tx = this.mission.radio.tx || false;
     // downwash & damage smoke
     const o = sim.phys.out;

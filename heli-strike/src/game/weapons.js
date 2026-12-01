@@ -308,7 +308,7 @@ export class Weapons {
     const dir = aim.sub(from).normalize();
     dir.x += (Math.random() - 0.5) * err * 2; dir.y += (Math.random() - 0.5) * err * 2 + 0.5 * 9.81 * tFlight / 900; dir.z += (Math.random() - 0.5) * err * 2;
     dir.normalize();
-    const p = { pos: from, vel: dir.multiplyScalar(900), owner: 'enemy', dmg: unit.type === 'zu23' ? 14 : 7, splash: 0, life: 4, tracer: Math.random() < 0.35, red: true, tgtHeli: T.local ? null : T.id };
+    const p = { pos: from, vel: dir.multiplyScalar(900), owner: 'enemy', dmg: unit.type === 'zu23' ? 14 : unit.type === 'tank' ? 34 : unit.type === 'hind' ? 9 : 7, splash: 0, life: 4, tracer: Math.random() < 0.35, red: true, tgtHeli: T.local ? null : T.id };
     this.projectiles.push(p);
     if (p.tracer && g.coop?.isHost) g.coop.enemyShot(from, p.vel, T.id, true);
     g.audio.burst('gun', 0.35, from.distanceTo(g.playerPos));
