@@ -630,7 +630,7 @@ class Game {
     }
     // audio
     this.audio.update(dt, {
-      nr: o.nr, torque: o.torque, engines: sim.phys.engines, airspeed: o.tas, interior: cockpitView, rain: this.atm.weather.rain,
+      nr: o.nr, torque: o.torque, engines: sim.phys.engines, airspeed: o.tas, vs: o.vs, interior: cockpitView, rain: this.atm.weather.rain,
       masterWarning: running && sim.damage.masterWarning, masterCaution: running && sim.damage.masterCaution, missile: running && this.weapons.missileWarning,
       lowNr: running && sim.damage.active.has('LOW_NR'),
     });
