@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Street Football</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@500;700;800&display=swap">
+<style>
+:root{
+  --ink:#121016; --paper:#f3efe6; --yellow:#ffe14d; --pink:#ff3d7f; --cyan:#27e1c1; --orange:#ff7a1a; --muted:#b9b2c6;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif; --body:'Rubik', system-ui, sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0a10;overflow:hidden;color:var(--paper);font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+#game,#game canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#game canvas{transition:filter .6s}
+body.fever #game canvas{filter:saturate(1.45) contrast(1.08) hue-rotate(-8deg)}
+body.replay #game canvas{filter:saturate(.75) sepia(.18) contrast(1.05)}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45) 100%)}
+body.fever #vignette{background:radial-gradient(ellipse at center,transparent 50%,rgba(255,90,20,.35) 100%);animation:pulse 0.9s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.6}}
+
+/* ---------- Screens / Menüs ---------- */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;overflow:auto;z-index:20;
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:linear-gradient(180deg,rgba(11,10,16,.25),rgba(11,10,16,.82) 70%)}
+.screen.dim{background:rgba(11,10,16,.86);backdrop-filter:blur(4px)}
+.inner{margin:auto;width:min(1080px,100%);display:flex;flex-direction:column;gap:16px;align-items:center}
+.logo{font-family:var(--display);line-height:.86;text-align:center;margin:0;font-weight:400;transform:rotate(-4deg)}
+.logo .l1{display:block;font-size:clamp(54px,13vw,150px);color:var(--yellow);
+  text-shadow:4px 4px 0 var(--ink),8px 8px 0 var(--pink),12px 12px 0 var(--ink)}
+.logo .l2{display:block;font-size:clamp(34px,8vw,92px);color:var(--paper);margin-top:6px;
+  text-shadow:3px 3px 0 var(--ink),6px 6px 0 var(--cyan),9px 9px 0 var(--ink)}
+.tag{font:800 clamp(14px,2.2vw,20px) var(--body);letter-spacing:.32em;text-transform:uppercase;color:var(--paper);background:var(--ink);
+  padding:8px 14px;transform:rotate(-2deg);box-shadow:4px 4px 0 var(--pink)}
+.menu{display:flex;flex-direction:column;gap:12px;width:min(360px,100%);margin-top:8px}
+.btn{font:400 22px/1 var(--display);background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:10px;padding:14px 18px;
+  box-shadow:5px 5px 0 var(--ink);transition:transform .08s,box-shadow .08s;text-align:center;letter-spacing:.02em}
+.btn:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--ink)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.btn.hot{background:var(--yellow)}
+.btn.pink{background:var(--pink);color:#fff}
+.btn.small{font-size:16px;padding:10px 14px}
+button:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+h2{font:400 clamp(28px,5vw,46px)/1 var(--display);margin:0;color:var(--yellow);text-shadow:3px 3px 0 var(--ink),5px 5px 0 var(--pink)}
+h3{font:400 20px/1.1 var(--display);margin:6px 0 2px}
+.foot{font-size:13px;color:var(--muted);text-align:center;max-width:640px}
+
+/* Setup */
+.row{display:flex;gap:16px;width:100%;flex-wrap:wrap;justify-content:center}
+.panel{background:rgba(18,16,22,.86);border:2px solid #2c2834;border-radius:14px;padding:14px;min-width:0}
+.row>.panel{flex:1 1 300px}
+.panel>.lbl{font:800 12px var(--body);letter-spacing:.25em;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.modes,.venues{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.mode,.venue{text-align:left;background:#1d1a24;border:2px solid #353040;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.mode b,.venue b{font:400 17px var(--display);color:var(--paper)}
+.mode span,.venue span{font-size:13px;color:var(--muted);line-height:1.3}
+.mode.on,.venue.on{border-color:var(--yellow);background:#2a2516;box-shadow:inset 0 0 0 1px var(--yellow)}
+.venue{min-height:84px;background-size:cover;background-position:center}
+.v-hof{background-image:linear-gradient(90deg,rgba(29,26,36,.95),rgba(29,26,36,.55)),linear-gradient(160deg,#f7b267,#8e3b2c)}
+.v-dach{background-image:linear-gradient(90deg,rgba(29,26,36,.95),rgba(29,26,36,.55)),linear-gradient(160deg,#2b1e4f,#1f6f8b)}
+.v-hafen{background-image:linear-gradient(90deg,rgba(29,26,36,.95),rgba(29,26,36,.55)),linear-gradient(160deg,#f26b4f,#2471a3)}
+.crews{display:flex;gap:12px;align-items:stretch;width:100%;flex-wrap:wrap;justify-content:center}
+.crews .panel{flex:1 1 280px;max-width:420px}
+.vs{align-self:center;font:400 34px var(--display);color:var(--pink);text-shadow:3px 3px 0 var(--ink)}
+.crew-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.arrow{width:44px;height:44px;border-radius:50%;border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:700 26px/1 var(--body);box-shadow:3px 3px 0 var(--ink)}
+.crew-badge{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;border:4px solid var(--ink);
+  background:conic-gradient(var(--c1) 0 50%,var(--c2) 0 75%,var(--c3) 0);box-shadow:4px 4px 0 var(--ink)}
+.crew-badge span{font:400 22px var(--display);background:var(--ink);color:#fff;padding:4px 7px;border-radius:6px}
+.motto{margin:0 0 8px;color:var(--muted);font-size:14px}
+.stat{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px;font-size:13px;margin:3px 0}
+.stat i{height:8px;background:#2c2834;border-radius:4px;overflow:hidden}
+.stat b{display:block;height:100%;background:var(--c1)}
+.roster{list-style:none;padding:0;margin:10px 0 0;font-size:13px;display:grid;gap:2px}
+.roster em{color:var(--muted);font-style:normal}
+.roster small{background:#333;padding:1px 4px;border-radius:3px;font-size:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{background:#1d1a24;border:2px solid #353040;border-radius:8px;padding:8px 12px;font:700 14px var(--body)}
+.seg button.on{background:var(--yellow);color:var(--ink);border-color:var(--ink)}
+.optgrid{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;align-items:center;width:min(620px,100%)}
+.optgrid>span{font-weight:700}
+
+/* Hilfe */
+.help{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;width:100%}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:1px solid #2c2834;text-align:left;vertical-align:top}
+kbd{font:700 12px var(--body);background:var(--paper);color:var(--ink);border-radius:4px;padding:2px 6px;box-shadow:0 2px 0 #888;white-space:nowrap}
+.tip{font-size:14px;line-height:1.45;color:var(--paper)}
+.tip b{color:var(--yellow)}
+
+/* Ergebnis */
+#resTitle{font:400 clamp(44px,10vw,96px)/1 var(--display);margin:0;color:var(--paper);text-shadow:4px 4px 0 var(--ink),8px 8px 0 var(--muted)}
+#resTitle.win{color:var(--yellow);text-shadow:4px 4px 0 var(--ink),8px 8px 0 var(--pink)}
+#resTitle.lose{color:#9aa0ad}
+#resScore{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center;font-weight:800}
+#resScore b{font:400 44px var(--display)}
+#resScore span{border-bottom:5px solid var(--c);padding-bottom:2px}
+#resStats{max-width:560px}
+#resStats td{text-align:center;font-weight:800;width:30%}
+#resStats th{text-align:center;color:var(--muted);font-weight:500}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:var(--body)}
+#scoreboard{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:stretch;
+  background:var(--ink);border:3px solid var(--ink);border-radius:10px;box-shadow:4px 4px 0 rgba(0,0,0,.5);overflow:hidden}
+.sb-team{display:flex;align-items:center;gap:8px;padding:6px 12px;font:400 20px var(--display);background:#1d1a24}
+.sb-team i{width:14px;height:26px;background:var(--c);border-radius:3px;display:block}
+.sb-score{display:flex;align-items:center;gap:6px;padding:4px 14px;background:var(--paper);color:var(--ink);font:400 30px var(--display)}
+#scoreboard.trickmode .sb-score{font-size:22px}
+.sb-clock{display:flex;align-items:center;padding:0 12px;font:400 20px var(--display);color:var(--yellow);background:#2a2433;min-width:82px;justify-content:center}
+.sb-clock.hurry{color:var(--pink);animation:pulse .5s infinite alternate}
+#modeTag{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 52px);left:50%;transform:translateX(-50%);font:800 11px var(--body);letter-spacing:.3em;text-transform:uppercase;color:var(--paper);text-shadow:0 1px 3px #000}
+.meter{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));width:min(300px,38vw)}
+#meter0{left:max(14px,env(safe-area-inset-left))}
+#meter1{right:max(14px,env(safe-area-inset-right));text-align:right}
+.m-label{font:400 13px var(--display);color:var(--paper);text-shadow:2px 2px 0 var(--ink);letter-spacing:.05em}
+.m-bar{position:relative;height:16px;background:rgba(18,16,22,.85);border:3px solid var(--ink);border-radius:8px;overflow:hidden;margin-top:3px;transform:skewX(-12deg)}
+.m-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--c),var(--yellow));transition:width .25s}
+.m-pot{position:absolute;top:0;bottom:0;width:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.75) 0 6px,rgba(255,255,255,.35) 6px 12px)}
+#meter1 .m-bar{transform:skewX(12deg) scaleX(-1)}
+.meter.fever .m-fill{background:linear-gradient(90deg,#ff3d00,#ffd166,#ff3d00);background-size:200% 100%;animation:fire .6s linear infinite}
+@keyframes fire{to{background-position:200% 0}}
+.m-combo{font:800 13px var(--body);color:var(--yellow);text-shadow:0 1px 3px #000;min-height:18px;margin-top:3px}
+#ctrlName{position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 4px);left:50%;transform:translateX(-50%);font:800 14px var(--body);text-shadow:0 1px 4px #000;white-space:nowrap}
+#hint{position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 26px);left:50%;transform:translateX(-50%);font:600 12px var(--body);color:rgba(243,239,230,.8);
+  text-shadow:0 1px 3px #000;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#charge{position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 50px);left:50%;transform:translateX(-50%);width:220px;height:14px;border:3px solid var(--ink);border-radius:7px;background:rgba(18,16,22,.8);overflow:hidden;opacity:0;transition:opacity .1s}
+#charge.on{opacity:1}
+#charge>div{height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--yellow) 70%,var(--pink))}
+#toasts{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 74px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
+.toast{font:800 13px var(--body);background:rgba(18,16,22,.85);border-left:4px solid var(--cyan);padding:5px 10px;border-radius:4px;transition:opacity .4s,transform .4s;white-space:nowrap}
+.toast.opp{border-color:var(--muted);color:var(--muted)}
+.toast.lost{border-color:var(--pink)}
+.toast.out{opacity:0;transform:translateY(-6px)}
+#pauseBtn{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));pointer-events:auto;width:44px;height:44px;border-radius:10px;
+  border:3px solid var(--ink);background:var(--paper);color:var(--ink);font:400 18px var(--display);box-shadow:3px 3px 0 var(--ink)}
+#trainPanel{position:absolute;left:max(12px,env(safe-area-inset-left));top:80px;width:min(340px,40vw);background:rgba(18,16,22,.78);border-radius:10px;padding:8px 10px;font-size:12px}
+#trainPanel table{font-size:12px} #trainPanel td{padding:3px 5px}
+#trainPanel td:nth-child(3){display:none}
+#floats{position:fixed;inset:0;pointer-events:none;z-index:11}
+.float{position:absolute;transform:translate(-50%,-50%);font:400 18px var(--display);color:var(--yellow);text-shadow:2px 2px 0 var(--ink),-1px -1px 0 var(--ink);
+  white-space:nowrap;animation:floatUp 1.4s ease-out forwards}
+.float.big{font-size:32px;color:var(--pink)}
+.float.small{font-size:14px;color:var(--paper)}
+.float.opp{color:#c9c3d6;font-size:15px}
+@keyframes floatUp{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}15%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}30%{transform:translate(-50%,-70%) scale(1)}100%{opacity:0;transform:translate(-50%,-170%)}}
+#banner{position:fixed;left:0;right:0;top:34%;text-align:center;pointer-events:none;z-index:12;opacity:0}
+#banner.show{animation:bannerIn .35s cubic-bezier(.2,1.6,.4,1) forwards}
+.b-title{font:400 clamp(48px,11vw,130px)/1 var(--display);color:var(--paper);text-shadow:4px 4px 0 var(--ink),8px 8px 0 var(--pink);transform:rotate(-4deg)}
+.b-sub{font:800 clamp(14px,2.4vw,22px) var(--body);margin-top:14px;display:inline-block;background:var(--ink);padding:6px 12px;transform:rotate(-2deg)}
+.b-sub:empty{display:none}
+#banner.goal .b-title{color:var(--yellow)}
+#banner.fever .b-title{color:var(--orange);text-shadow:4px 4px 0 var(--ink),8px 8px 0 #ffd166}
+@keyframes bannerIn{from{opacity:0;transform:scale(2.2)}to{opacity:1;transform:scale(1)}}
+#replayTag{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));z-index:12;font:400 20px var(--display);color:var(--paper);
+  background:var(--pink);border:3px solid var(--ink);padding:6px 12px;box-shadow:4px 4px 0 var(--ink);pointer-events:none}
+#replayTag small{display:block;font:700 11px var(--body);letter-spacing:.1em}
+body.replay #hud{opacity:0}
+body:not(.in-match) #hud, body:not(.in-match) #touch{visibility:hidden}
+
+/* Touch */
+#touch{position:fixed;inset:0;pointer-events:none;z-index:13;display:none}
+body.touchy #touch{display:block}
+body.touchy #hint{display:none}
+.tstick{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(70px,calc(env(safe-area-inset-bottom) + 60px));width:150px;height:150px;border-radius:50%;
+  background:rgba(243,239,230,.12);border:3px solid rgba(243,239,230,.35);pointer-events:auto;touch-action:none}
+.tknob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(243,239,230,.6);border:3px solid var(--ink)}
+.tbtns{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(64px,calc(env(safe-area-inset-bottom) + 54px));display:grid;grid-template-columns:repeat(3,64px);gap:10px;pointer-events:auto}
+.tbtns button{width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);font:400 11px var(--display);box-shadow:3px 3px 0 var(--ink);touch-action:none;background:var(--paper);color:var(--ink)}
+.tbtns button.on{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink);filter:brightness(1.2)}
+.tbtns [data-tb=shoot]{background:var(--pink);color:#fff}
+.tbtns [data-tb=pass]{background:var(--cyan)}
+.tbtns [data-tb=trick]{background:var(--yellow)}
+body.touchy .meter{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 70px);width:min(200px,30vw)}
+body.touchy #ctrlName{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 72px)}
+body.touchy #toasts{top:calc(max(10px,env(safe-area-inset-top)) + 100px)}
+body.touchy #charge{bottom:auto;top:44%}
+#nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:30px;z-index:50;background:#0b0a10}
+@media (max-width:640px){ .sb-team{font-size:15px;padding:5px 8px} .sb-score{font-size:22px} .sb-clock{font-size:15px;min-width:62px} #trainPanel{display:none} }
+@media (prefers-reduced-motion:reduce){ .float,#banner.show{animation-duration:.01s} }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="vignette"></div>
+
+<div id="hud" hidden>
+  <div id="scoreboard">
+    <div class="sb-team" id="sb0"><i></i><span id="sbn0">HHK</span></div>
+    <div class="sb-score"><b id="sc0">0</b><span>:</span><b id="sc1">0</b></div>
+    <div class="sb-team" id="sb1"><span id="sbn1">KAK</span><i></i></div>
+    <div class="sb-clock" id="clock">3:00</div>
+  </div>
+  <div id="modeTag"></div>
+  <div class="meter" id="meter0"><div class="m-label">Street-Meter</div><div class="m-bar"><div class="m-fill"></div><div class="m-pot"></div></div><div class="m-combo"></div></div>
+  <div class="meter" id="meter1"><div class="m-label">Street-Meter</div><div class="m-bar"><div class="m-fill"></div><div class="m-pot"></div></div><div class="m-combo"></div></div>
+  <div id="charge"><div></div></div>
+  <div id="hint"></div>
+  <div id="ctrlName"></div>
+  <div id="toasts"></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+  <div id="trainPanel" hidden><b>Trickliste</b><table class="trickTable"><tbody></tbody></table></div>
+</div>
+<div id="floats"></div>
+<div id="banner"><div class="b-title"></div><div class="b-sub"></div></div>
+<div id="replayTag" hidden>Wiederholung<small>Taste drücken = überspringen</small></div>
+
+<div id="touch" hidden>
+  <div class="tstick"><div class="tknob"></div></div>
+  <div class="tbtns">
+    <button data-tb="flick">Hoch</button><button data-tb="trick">Trick</button><button data-tb="lob">Lupfer</button>
+    <button data-tb="sprint">Sprint</button><button data-tb="pass">Pass</button><button data-tb="shoot">Schuss</button>
+  </div>
+</div>
+
+<!-- Titel -->
+<section class="screen" id="scr-title" hidden>
+  <div class="inner">
+    <h1 class="logo"><span class="l1">STREET</span><span class="l2">FOOTBALL</span></h1>
+    <div class="tag">Tricks · Tore · Asphalt</div>
+    <div class="menu">
+      <button class="btn hot" id="btnPlay">Spielen</button>
+      <button class="btn" id="btnTraining">Freestyle-Training</button>
+      <button class="btn" data-go="scr-help">Steuerung &amp; Tricks</button>
+      <button class="btn" data-go="scr-opts">Optionen</button>
+    </div>
+    <p class="foot">Kleinfeld 4 gegen 4 im Käfig: Banden statt Aus, Tricks füllen dein Street-Meter – ist es voll, bricht das <b>Street Fever</b> aus. Tastatur, Gamepad oder Touch.</p>
+  </div>
+</section>
+
+<!-- Setup -->
+<section class="screen dim" id="scr-setup" hidden>
+  <div class="inner">
+    <h2>Match einrichten</h2>
+    <div class="panel" style="width:100%"><div class="lbl">Spielmodus</div><div class="modes" id="modeList"></div></div>
+    <div class="crews">
+      <div class="panel"><div class="lbl">Deine Crew</div><div id="crewHome"></div></div>
+      <div class="vs">VS</div>
+      <div class="panel" id="setupAway"><div class="lbl">Gegner</div><div id="crewAway"></div></div>
+    </div>
+    <div class="panel" style="width:100%"><div class="lbl">Arena</div><div class="venues" id="venueList"></div></div>
+    <div class="row">
+      <div class="panel"><div class="lbl">Schwierigkeit</div><div class="seg" data-opt="difficulty"><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div></div>
+      <div class="panel"><div class="lbl">Spielzeit</div><div class="seg" data-opt="duration"><button data-v="2">2 Min</button><button data-v="3">3 Min</button><button data-v="5">5 Min</button></div></div>
+    </div>
+    <div class="row">
+      <button class="btn small" data-go="scr-title">Zurück</button>
+      <button class="btn hot" id="btnKickoff">Anpfiff!</button>
+    </div>
+  </div>
+</section>
+
+<!-- Hilfe -->
+<section class="screen dim" id="scr-help" hidden>
+  <div class="inner">
+    <h2>Steuerung &amp; Tricks</h2>
+    <div class="help">
+      <div class="panel"><div class="lbl">Grundsteuerung</div>
+        <table>
+          <tr><th></th><th>Tastatur</th><th>Gamepad</th></tr>
+          <tr><td>Laufen</td><td><kbd>WASD</kbd> / <kbd>Pfeile</kbd></td><td>Linker Stick</td></tr>
+          <tr><td>Sprint</td><td><kbd>Shift</kbd></td><td>RB / RT</td></tr>
+          <tr><td>Pass · Spieler wechseln</td><td><kbd>J</kbd> / <kbd>X</kbd></td><td>A</td></tr>
+          <tr><td>Schuss (halten) · Tackling</td><td><kbd>K</kbd> / <kbd>C</kbd></td><td>B</td></tr>
+          <tr><td>Lupfer · Heber vorm Tor</td><td><kbd>L</kbd> / <kbd>V</kbd></td><td>X</td></tr>
+          <tr><td>Trick</td><td><kbd>Q</kbd> / <kbd>Y</kbd> + Richtung</td><td>Rechter Stick / LB</td></tr>
+          <tr><td>Ball hochlupfen</td><td><kbd>E</kbd> / <kbd>B</kbd></td><td>Y</td></tr>
+          <tr><td>Kamera</td><td><kbd>F</kbd></td><td>Back</td></tr>
+          <tr><td>Pause</td><td><kbd>Esc</kbd> / <kbd>P</kbd></td><td>Start</td></tr>
+        </table>
+        <p class="tip">Ohne Ball: <b>Pass</b> wechselt den Spieler (bzw. fordert den Ball an), <b>Schuss</b> grätscht – mit <b>Sprint</b> als Rutschgrätsche.</p>
+      </div>
+      <div class="panel"><div class="lbl">Trickliste</div>
+        <table class="trickTable"><thead><tr><th>Trick</th><th>Tastatur</th><th>Gamepad</th><th>Style</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="panel" style="grid-column:1/-1"><div class="lbl">So funktioniert Street</div>
+        <p class="tip"><b>Combo-Pot:</b> Jeder Trick bringt Style-Punkte in deinen Pot – Tricks hintereinander erhöhen den Multiplikator. Gesichert wird der Pot erst durch einen <b>angekommenen Pass</b> oder ein <b>Tor</b>. Verlierst du vorher den Ball, ist der Pot weg!</p>
+        <p class="tip"><b>Street-Meter &amp; Street Fever:</b> Gesicherte Punkte füllen das Meter. Ist es voll, startet Street Fever: 15 Sekunden schneller, Feuerball-Schüsse, die kein Keeper hält – und ein Fever-Tor zählt doppelt.</p>
+        <p class="tip"><b>Panna:</b> Ball durch die Beine des Gegners – der stolpert, du bist durch. Im Modus <b>Panna-Regeln</b> zählt jeder Panna als Punkt. Wer während eines Tricks angegriffen wird, tanzt den Verteidiger aus (<b>Ausgetanzt!</b>).</p>
+        <p class="tip"><b>Banden:</b> Es gibt kein Aus. Spiel den Ball über die Bande – Doppelpass mit der Wand!</p>
+      </div>
+    </div>
+    <button class="btn small" id="btnHelpBack">Zurück</button>
+  </div>
+</section>
+
+<!-- Optionen -->
+<section class="screen dim" id="scr-opts" hidden>
+  <div class="inner">
+    <h2>Optionen</h2>
+    <div class="panel optgrid">
+      <span>Musik</span><div class="seg" data-opt="music"><button data-v="true">An</button><button data-v="false">Aus</button></div>
+      <span>Soundeffekte</span><div class="seg" data-opt="sfx"><button data-v="true">An</button><button data-v="false">Aus</button></div>
+      <span>Kamera</span><div class="seg" data-opt="camera"><button data-v="weit">Weit</button><button data-v="nah">Nah</button></div>
+      <span>Wiederholungen</span><div class="seg" data-opt="replays"><button data-v="true">An</button><button data-v="false">Aus</button></div>
+      <span>Grafik</span><div class="seg" data-opt="quality"><button data-v="hoch">Hoch</button><button data-v="mittel">Schnell</button></div>
+      <span>Schwierigkeit</span><div class="seg" data-opt="difficulty"><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div>
+    </div>
+    <button class="btn small" data-go="scr-title">Zurück</button>
+  </div>
+</section>
+
+<!-- Pause -->
+<section class="screen dim" id="scr-pause" hidden>
+  <div class="inner">
+    <h2>Pause</h2>
+    <div class="menu">
+      <button class="btn hot" id="btnResume">Weiter</button>
+      <button class="btn" id="btnPauseHelp">Steuerung &amp; Tricks</button>
+      <button class="btn" id="btnRestart">Neu starten</button>
+      <button class="btn pink" id="btnQuit">Hauptmenü</button>
+    </div>
+  </div>
+</section>
+
+<!-- Ergebnis -->
+<section class="screen dim" id="scr-results" hidden>
+  <div class="inner">
+    <h1 id="resTitle">SIEG!</h1>
+    <div id="resScore"></div>
+    <div class="panel" style="width:min(560px,100%)"><table id="resStats"></table></div>
+    <p class="foot" id="resTop"></p>
+    <div class="row"><button class="btn hot" id="btnRematch">Revanche</button><button class="btn" id="btnResultsMenu">Hauptmenü</button></div>
+  </div>
+</section>
+
+<div id="nogl" hidden><div><h2>WebGL fehlt</h2><p>Dein Browser oder Gerät kann kein WebGL – Street Football braucht es für die 3D-Grafik.</p></div></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/models.js"></script>
+<script src="js/venues.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/match.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
