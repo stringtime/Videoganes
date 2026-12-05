@@ -18,7 +18,8 @@
     $('#btnTraining').addEventListener('click', () => { SF.Audio.init(); setup.mode = 'training'; UI.renderSetup(); UI.show('scr-setup'); });
     $('#btnKickoff').addEventListener('click', () => {
       SF.Audio.init(); SF.Audio.ui();
-      app.startMatch(Object.assign({}, setup, { difficulty: app.settings.difficulty, duration: app.settings.duration }));
+      const S = app.settings;
+      app.startMatch(Object.assign({}, setup, { difficulty: S.difficulty, duration: S.duration, tempo: S.tempo, oppKeeper: S.oppKeeper, aim: S.aim, aiTackle: S.aiTackle }));
     });
     $('#btnResume').addEventListener('click', () => app.resume());
     $('#btnRestart').addEventListener('click', () => app.restart());
@@ -37,6 +38,7 @@
         app.setSetting(k, v); UI.renderOptions(); SF.Audio.ui();
       });
     });
+    UI.initTeams();
     UI.renderOptions();
     UI.renderSetup();
     UI.renderTricks();
@@ -85,19 +87,68 @@
       const v = app.settings[el.dataset.opt];
       $$('button[data-v]', el).forEach((b) => b.classList.toggle('on', String(v) === b.dataset.v));
     });
+    const d = SF.DIFF[app.settings.difficulty]; const dd = $('#diffDesc'); if (dd && d) dd.textContent = d.desc;
   };
 
   function crewCard(c, side) {
     const stat = (l, v) => `<div class="stat"><span>${l}</span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`;
     return `<div class="crew" style="--c1:${c.c1};--c2:${c.c2};--c3:${c.c3}">
       <div class="crew-top"><button class="arrow" data-crew="${side}" data-d="-1" aria-label="Vorherige Crew">‹</button>
-      <div class="crew-badge"><span>${c.short}</span></div>
+      <button class="crew-pick" data-pick="${side}" aria-label="Team auswählen"><div class="crew-badge"><span>${esc(c.short)}</span></div></button>
       <button class="arrow" data-crew="${side}" data-d="1" aria-label="Nächste Crew">›</button></div>
-      <h3>${c.name}</h3><p class="motto">${c.motto}</p>
+      <div class="crew-group">${SF.CREW_GROUPS[c.group] || ''}</div>
+      <div class="crew-name"><h3>${esc(c.name)}</h3></div>
+      <div class="crew-acts"><button class="mini" data-pick="${side}">Alle Teams</button><button class="mini" data-rename="${c.id}">✎ Umbenennen</button></div>
+      <p class="motto">${c.motto}</p>
       ${stat('Tempo', c.pace)}${stat('Technik', c.skill)}${stat('Schuss', c.shot)}${stat('Abwehr', c.def)}
       <ul class="roster">${c.players.map((p, i) => `<li><b>#${p.num}</b> ${p.name} <em>„${p.nick}“</em>${i === 0 ? ' <small>TW</small>' : ''}</li>`).join('')}</ul>
     </div>`;
   }
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+  // Eigene Teamnamen (nur lokal gespeichert)
+  const NAMES_KEY = 'streetfootball.teamnames';
+  function loadNames() {
+    let m = {}; try { m = JSON.parse(localStorage.getItem(NAMES_KEY) || '{}') || {}; } catch (e) { /* ignore */ }
+    SF.CREWS.forEach((c) => { const o = m[c.id]; c.name = (o && o.name) || c.orig.name; c.short = (o && o.short) || c.orig.short; });
+    return m;
+  }
+  function saveName(id, name, short) {
+    const m = loadNames();
+    if (name === null) delete m[id]; else m[id] = { name, short };
+    try { localStorage.setItem(NAMES_KEY, JSON.stringify(m)); } catch (e) { /* ignore */ }
+    loadNames();
+  }
+  let editId = null;
+  function openEdit(id) {
+    const c = SF.CREWS.find((x) => x.id === id); if (!c) return;
+    editId = id; $('#editName').value = c.name; $('#editShort').value = c.short;
+    $('#teamEdit').hidden = false;
+  }
+  function openPicker(side) {
+    const other = setup[side === 'home' ? 'away' : 'home'];
+    $('#pickTitle').textContent = side === 'home' ? 'Dein Team wählen' : 'Gegner wählen';
+    const groups = Object.keys(SF.CREW_GROUPS);
+    $('#pickList').innerHTML = groups.map((g) => `<div class="pickGroup">${SF.CREW_GROUPS[g]}</div><div class="pickGrid">${
+      SF.CREWS.filter((c) => c.group === g).map((c) => `<button class="pickTeam ${setup[side] === c.id ? 'on' : ''}" data-team="${c.id}" ${c.id === other && setup.mode !== 'training' ? 'disabled' : ''} style="--c1:${c.c1};--c2:${c.c2};--c3:${c.c3}"><i></i><span>${esc(c.name)}<small>${esc(c.short)}</small></span></button>`).join('')
+    }</div>`).join('');
+    $$('[data-team]', $('#pickList')).forEach((b) => b.addEventListener('click', () => {
+      setup[side] = b.dataset.team; SF.Audio.ui(); $('#teamPicker').hidden = true; UI.renderSetup();
+    }));
+    $('#teamPicker').hidden = false;
+  }
+  UI.initTeams = function () {
+    loadNames();
+    $$('.overlay [data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('.overlay').hidden = true; SF.Audio.ui(); }));
+    $$('.overlay').forEach((o) => o.addEventListener('click', (e) => { if (e.target === o) o.hidden = true; }));
+    $('#editSave').addEventListener('click', () => {
+      const n = $('#editName').value.trim(), s = $('#editShort').value.trim().toUpperCase();
+      if (editId) { if (n) saveName(editId, n, s || n.slice(0, 3).toUpperCase()); else saveName(editId, null); }
+      $('#teamEdit').hidden = true; SF.Audio.ui(); UI.renderSetup();
+    });
+    $('#editReset').addEventListener('click', () => { if (editId) saveName(editId, null); $('#teamEdit').hidden = true; SF.Audio.ui(); UI.renderSetup(); });
+  };
 
   UI.renderSetup = function () {
     const modes = $('#modeList');
@@ -112,6 +163,8 @@
       do { i = (i + d + n) % n; } while (SF.CREWS[i].id === setup[side === 'home' ? 'away' : 'home']);
       setup[side] = SF.CREWS[i].id; SF.Audio.ui(); UI.renderSetup();
     }));
+    $$('[data-pick]').forEach((b) => b.addEventListener('click', () => { SF.Audio.ui(); openPicker(b.dataset.pick); }));
+    $$('[data-rename]').forEach((b) => b.addEventListener('click', () => { SF.Audio.ui(); openEdit(b.dataset.rename); }));
     const vl = $('#venueList');
     vl.innerHTML = Object.entries(SF.VENUES).map(([k, v]) => `<button class="venue v-${k} ${setup.venue === k ? 'on' : ''}" data-venue="${k}"><b>${v.name}</b><span>${v.desc}</span></button>`).join('');
     $$('[data-venue]', vl).forEach((b) => b.addEventListener('click', () => { setup.venue = b.dataset.venue; SF.Audio.ui(); UI.renderSetup(); app.previewVenue(setup.venue); }));
@@ -254,7 +307,7 @@
     const winTxt = res.winner ? (res.winner.human ? 'SIEG!' : 'NIEDERLAGE') : 'UNENTSCHIEDEN';
     $('#resTitle').textContent = winTxt;
     $('#resTitle').className = res.winner ? (res.winner.human ? 'win' : 'lose') : '';
-    $('#resScore').innerHTML = `<span style="--c:${a.color}">${a.name}</span><b>${trick ? a.style : a.score} : ${trick ? b.style : b.score}</b><span style="--c:${b.color}">${b.name}</span>`;
+    $('#resScore').innerHTML = `<span style="--c:${a.color}">${esc(a.name)}</span><b>${trick ? a.style : a.score} : ${trick ? b.style : b.score}</b><span style="--c:${b.color}">${esc(b.name)}</span>`;
     const row = (l, x, y) => `<tr><td>${x}</td><th>${l}</th><td>${y}</td></tr>`;
     const tot = a.stats.poss + b.stats.poss || 1;
     $('#resStats').innerHTML = [

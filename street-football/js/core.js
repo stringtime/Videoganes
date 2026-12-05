@@ -54,7 +54,40 @@ window.SF = window.SF || {};
     { id: 'katzen', name: 'Dachkatzen', short: 'DAK', c1: '#facc15', c2: '#15803d', c3: '#111111', pace: 0.85, skill: 0.8, shot: 0.6, def: 0.6, motto: 'Landen immer auf den Füßen.' },
   ];
 
+  SF.CREWS.forEach((c) => { c.group = 'street'; });
+
+  // ---------- Stadt-Teams: die 18 Städte der 1. Liga 2026/27 ----------
+  // Bewusst ohne Vereinsnamen, Wappen und echte Spieler (nicht lizenziert):
+  // Stadtname + Vereinsfarben + frei erfundene Kader. Namen lassen sich im Spiel ändern.
+  // r = Gesamtstärke, t = Ausprägung [Tempo, Technik, Schuss, Abwehr] relativ dazu
+  const LIGA = [
+    ['muenchen', 'München', 'MÜN', '#dc052d', '#ffffff', '#0066b2', 0.95, [0, 0.03, 0.03, 0], 'Seriensieger mit Hunger auf mehr.'],
+    ['dortmund', 'Dortmund', 'DOR', '#fde100', '#111111', '#ffffff', 0.86, [0.04, 0.02, 0, -0.04], 'Gelbe Wand im Rücken, Vollgas nach vorn.'],
+    ['leverkusen', 'Leverkusen', 'LEV', '#e32221', '#111111', '#f0f0f0', 0.86, [0, 0.04, 0, -0.02], 'Ballbesitz bis zum Schwindelgefühl.'],
+    ['leipzig', 'Leipzig', 'LEI', '#ffffff', '#dd0741', '#0c2043', 0.84, [0.06, 0, 0, -0.03], 'Pressing, Umschalten, Tor.'],
+    ['stuttgart', 'Stuttgart', 'STU', '#ffffff', '#e32219', '#111111', 0.82, [0, 0.02, 0.02, -0.03], 'Der rote Brustring gibt den Takt vor.'],
+    ['frankfurt', 'Frankfurt', 'FRA', '#111111', '#ffffff', '#e1000f', 0.81, [0.04, 0, 0.02, -0.04], 'Wenn die Bude bebt, fliegt der Adler.'],
+    ['hoffenheim', 'Hoffenheim', 'HOF', '#1961b5', '#ffffff', '#111111', 0.77, [0.03, 0.02, 0, -0.03], 'Vom Dorf ins Rampenlicht.'],
+    ['freiburg', 'Freiburg', 'FRE', '#e2001a', '#111111', '#ffffff', 0.77, [0, 0.02, -0.02, 0.03], 'Ruhig bleiben, clever spielen.'],
+    ['berlin', 'Berlin', 'BER', '#eb1923', '#ffffff', '#ffd400', 0.74, [-0.03, -0.04, 0, 0.08], 'Eisern verteidigen, eiskalt kontern.'],
+    ['mainz', 'Mainz', 'MAI', '#c3141e', '#ffffff', '#111111', 0.73, [0.03, -0.02, 0, 0.03], 'Laufen, kämpfen, Fastnacht feiern.'],
+    ['gladbach', 'Mönchengladbach', 'MGL', '#ffffff', '#111111', '#00b04f', 0.74, [0.02, 0.03, 0, -0.04], 'Fohlen mit Zug zum Tor.'],
+    ['bremen', 'Bremen', 'BRE', '#1d9053', '#ffffff', '#f07c00', 0.73, [0, 0.02, 0.02, -0.03], 'Grün-weiß vom Weserstrand.'],
+    ['augsburg', 'Augsburg', 'AUG', '#ba3733', '#ffffff', '#46714d', 0.71, [0, -0.03, 0, 0.05], 'Unbequem für jeden Gegner.'],
+    ['koeln', 'Köln', 'KÖL', '#ffffff', '#ed1c24', '#111111', 0.71, [0, 0, 0.03, -0.02], 'Dom, Karneval und Geißbock-Power.'],
+    ['hamburg', 'Hamburg', 'HAM', '#ffffff', '#0a3f86', '#e2001a', 0.72, [0, 0.01, 0.02, -0.02], 'Zurück im Oberhaus, mit Raute im Herzen.'],
+    ['gelsenkirchen', 'Gelsenkirchen', 'GEL', '#004d9d', '#ffffff', '#111111', 0.7, [-0.02, -0.02, 0.02, 0.05], 'Malocher-Fußball aus dem Pott.'],
+    ['elversberg', 'Elversberg', 'ELV', '#111111', '#ffffff', '#c8a24a', 0.67, [0.04, 0.02, -0.02, -0.03], 'Der Neuling, der keine Angst kennt.'],
+    ['paderborn', 'Paderborn', 'PAD', '#005ca9', '#111111', '#ffffff', 0.67, [0.04, 0, 0, -0.02], 'Mutig, schnell, ostwestfälisch stur.'],
+  ];
+  LIGA.forEach(([id, name, short, c1, c2, c3, r, t, motto]) => {
+    const v = (i) => Math.round(U.clamp(r + t[i] - 0.08, 0.45, 0.95) * 100) / 100;
+    SF.CREWS.push({ id, name, short, c1, c2, c3, pace: v(0), skill: v(1), shot: v(2), def: v(3), motto, group: 'liga' });
+  });
+  SF.CREW_GROUPS = { street: 'Street-Crews', liga: '1. Liga 2026/27 – Städte' };
+
   SF.CREWS.forEach((crew) => {
+    crew.orig = { name: crew.name, short: crew.short };
     const r = U.seeded(U.hash(crew.id));
     const pk = (a) => a[Math.floor(r() * a.length)];
     const usedNums = new Set(), usedNames = new Set(), usedNicks = new Set();
@@ -87,11 +120,26 @@ window.SF = window.SF || {};
     hafen: { name: 'Hafen-Docks', desc: 'Container, Kräne und Sonnenuntergang.' },
   };
 
+  // Schwierigkeit: react = Denkpause der KI (s), tackle/trick = Häufigkeit, acc = KI-Schussgenauigkeit,
+  // keeper = KI-Torwart, speed = KI-Laufgeschwindigkeit, own = dein Torwart, aim = deine Schussgenauigkeit
   SF.DIFF = {
-    leicht: { name: 'Leicht', react: 0.42, tackle: 0.35, trick: 0.15, acc: 0.55, keeper: 0.55, speed: 0.92 },
-    normal: { name: 'Normal', react: 0.3, tackle: 0.55, trick: 0.3, acc: 0.72, keeper: 0.72, speed: 1.0 },
-    schwer: { name: 'Schwer', react: 0.2, tackle: 0.75, trick: 0.45, acc: 0.85, keeper: 0.84, speed: 1.05 },
-    legende: { name: 'Legende', react: 0.12, tackle: 0.9, trick: 0.6, acc: 0.95, keeper: 0.92, speed: 1.1 },
+    anfaenger: { name: 'Anfänger', react: 0.55, tackle: 0.2, trick: 0.08, acc: 0.45, keeper: 0.45, speed: 0.85, own: 0.9, aim: 0.9,
+      desc: 'Zum Reinkommen: Gegner sind langsam und greifen kaum an, dein Torwart hält fast alles, deine Schüsse gehen genauer.' },
+    leicht: { name: 'Leicht', react: 0.42, tackle: 0.35, trick: 0.15, acc: 0.55, keeper: 0.55, speed: 0.92, own: 0.85, aim: 0.86,
+      desc: 'Gegner reagieren spät und schießen ungenau – gut, um Tricks im Spiel auszuprobieren.' },
+    normal: { name: 'Normal', react: 0.3, tackle: 0.55, trick: 0.3, acc: 0.72, keeper: 0.72, speed: 1.0, own: 0.8, aim: 0.82,
+      desc: 'Ausgeglichen: Die KI presst, trickst und nutzt Chancen.' },
+    schwer: { name: 'Schwer', react: 0.2, tackle: 0.75, trick: 0.45, acc: 0.85, keeper: 0.84, speed: 1.05, own: 0.75, aim: 0.8,
+      desc: 'Schnelle, bissige Gegner mit starkem Torwart. Ohne Tricks und Pässe wird es eng.' },
+    legende: { name: 'Legende', react: 0.12, tackle: 0.9, trick: 0.6, acc: 0.95, keeper: 0.92, speed: 1.1, own: 0.7, aim: 0.78,
+      desc: 'Für Profis: Die KI ist schneller als du, grätscht alles weg und lässt kaum etwas durch.' },
+  };
+  // Feinjustierung (kommt zur Schwierigkeit hinzu)
+  SF.TUNING = {
+    tempo: { ruhig: 0.85, normal: 1, schnell: 1.12 },
+    oppKeeper: { schwach: -0.18, normal: 0, stark: 0.1 },
+    aim: { aus: -0.12, normal: 0, stark: 0.1 },
+    aiTackle: { zahm: 0.6, normal: 1, hart: 1.3 },
   };
 
   // Tricks: dur = Dauer (s), pts = Style-Punkte, evade = Fenster, in dem Tacklings ins Leere gehen.

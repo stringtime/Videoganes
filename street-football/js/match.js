@@ -9,6 +9,9 @@
   function kitFor(crew, away, otherCrew) {
     const c = new THREE.Color(crew.c1), o = new THREE.Color(otherCrew.c1);
     const clash = Math.abs(c.r - o.r) + Math.abs(c.g - o.g) + Math.abs(c.b - o.b) < 0.55;
+    const alt = new THREE.Color(crew.c2);
+    const clash2 = Math.abs(alt.r - o.r) + Math.abs(alt.g - o.g) + Math.abs(alt.b - o.b) < 0.55;
+    if (away && clash && clash2) return { shirt: crew.c3, shorts: crew.c2, socks: crew.c3, shoes: crew.c1, trim: crew.c1, numColor: crew.c1, main: crew.c3 };
     if (away && clash) return { shirt: crew.c2, shorts: crew.c1, socks: crew.c2, shoes: crew.c3, trim: crew.c1, numColor: crew.c1, main: crew.c2 };
     return { shirt: crew.c1, shorts: crew.c2, socks: crew.c1, shoes: crew.c3, trim: crew.c3, numColor: crew.c2 === '#ffffff' || crew.c2 === '#f8fafc' || crew.c2 === '#f1f7ea' ? crew.c2 : '#ffffff', main: crew.c1 };
   }
@@ -51,7 +54,12 @@
   class Match {
     constructor(app, cfg) {
       this.app = app; this.scene = app.scene; this.camera = app.camera; this.cfg = cfg;
-      this.mode = SF.MODES[cfg.mode]; this.diff = SF.DIFF[cfg.difficulty] || SF.DIFF.normal;
+      this.mode = SF.MODES[cfg.mode]; this.diff = Object.assign({}, SF.DIFF[cfg.difficulty] || SF.DIFF.normal);
+      { const TU = SF.TUNING, d = this.diff;
+        d.keeper = U.clamp(d.keeper + (TU.oppKeeper[cfg.oppKeeper] || 0), 0.2, 0.97);
+        d.aim = U.clamp(d.aim + (TU.aim[cfg.aim] || 0), 0.5, 0.98);
+        d.tackle = U.clamp(d.tackle * (TU.aiTackle[cfg.aiTackle] || 1), 0.05, 1);
+        this.tempo = TU.tempo[cfg.tempo] || 1; }
       this.ui = SF.UI;
       const home = SF.CREWS.find((c) => c.id === cfg.home), away = SF.CREWS.find((c) => c.id === cfg.away);
       this.teams = [new Team(this, 0, home, away, true), new Team(this, 1, away, home, false)];
@@ -528,7 +536,7 @@
           const tt = (p.pos.x - b.pos.x) / vx;
           if (tt > 0 && tt < 0.55) {
             const zz = b.pos.z + b.vel.z * tt, yy = b.pos.y + b.vel.y * tt - 0.5 * G * tt * tt;
-            const skill = T.human ? 0.8 : this.diff.keeper;
+            const skill = T.human ? this.diff.own : this.diff.keeper;
             const reach = 0.7 + 1.8 * skill;
             const dz = zz - p.pos.z;
             s.gkTried = true;
@@ -622,7 +630,7 @@
         if (dir && Math.abs(dir.z) > 0.25) aimZ = Math.sign(dir.z) * F.GW * 0.38;
         else aimZ = U.rand(-0.3, 0.3) * F.GW;
       }
-      const acc = (T.human ? 0.82 : this.diff.acc) * (0.65 + 0.35 * p.def.shot);
+      const acc = (T.human ? this.diff.aim : this.diff.acc) * (0.65 + 0.35 * p.def.shot);
       const near = this.nearestOpp(p, false);
       const pressure = near && near.d < 1.6 ? 0.4 : 0;
       const err = (1 - acc) * 1.5 + Math.max(0, power - 0.88) * 5 + pressure;

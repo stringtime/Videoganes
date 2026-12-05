@@ -227,6 +227,34 @@ body.touchy .float{font-size:15px} body.touchy .float.big{font-size:24px}
 @media (max-height:520px) and (min-width:600px){ .menu{display:grid;grid-template-columns:1fr 1fr;width:min(620px,92vw)} .menu .btn.hot{grid-column:1/-1} }
 .actions{position:sticky;bottom:calc(-1 * max(18px,env(safe-area-inset-bottom)));padding:16px 0 max(14px,env(safe-area-inset-bottom));width:100%;justify-content:center;
   background:linear-gradient(rgba(11,10,16,0),rgba(11,10,16,.96) 35%);z-index:2}
+/* Schwierigkeit */
+.diffDesc{margin:8px 0 0;font-size:14px;color:var(--muted);line-height:1.4}
+.tuneBox{margin-top:8px}
+.tuneBox summary{cursor:pointer;font-weight:800;color:var(--yellow);padding:6px 0;min-height:32px}
+.tune{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin-top:6px}
+.tune>span{font-weight:700;font-size:14px}
+@media (max-width:520px){ .tune{grid-template-columns:1fr} .tune>span{margin-top:4px} }
+/* Team-Auswahl */
+.crew-name{display:flex;align-items:center;gap:6px;justify-content:center;flex-wrap:wrap}
+.crew-name h3{margin:8px 0 4px}
+.crew-pick{background:none;border:0;padding:0;color:inherit;cursor:pointer}
+.mini{font:700 12px var(--body);background:#2c2834;border:1px solid #4a4356;border-radius:6px;padding:6px 9px;color:var(--paper);min-height:32px}
+.crew-acts{display:flex;gap:6px;justify-content:center;margin:2px 0 6px}
+.crew-group{font:800 11px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);text-align:center}
+.overlay{position:fixed;inset:0;z-index:30;background:rgba(11,10,16,.82);display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.overlay[hidden]{display:none}
+.ovBox{background:var(--ink);border:3px solid var(--paper);border-radius:14px;box-shadow:6px 6px 0 var(--pink);width:min(900px,100%);max-height:100%;overflow:auto;padding:14px 16px}
+.ovBox.small{width:min(420px,100%)}
+.ovHead{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-14px;background:var(--ink);padding:4px 0 8px;z-index:1}
+.ovHead h3{margin:0;font:400 22px var(--display);color:var(--yellow)}
+.pickGroup{margin:10px 0 4px;font:800 12px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.pickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pickTeam{display:flex;align-items:center;gap:8px;text-align:left;background:#1d1a24;border:2px solid #353040;border-radius:10px;padding:8px;color:var(--paper);font:700 13px var(--body);min-height:48px}
+.pickTeam i{flex:0 0 30px;height:30px;border-radius:50%;border:2px solid #000;background:conic-gradient(var(--c1) 0 50%,var(--c2) 0 75%,var(--c3) 0)}
+.pickTeam.on{border-color:var(--yellow)} .pickTeam:disabled{opacity:.35}
+.pickTeam small{display:block;color:var(--muted);font-weight:700;font-size:11px}
+.fld{display:flex;flex-direction:column;gap:4px;font-weight:700;margin:8px 0}
+.fld input{font:700 16px var(--body);padding:10px;border-radius:8px;border:2px solid #4a4356;background:#1d1a24;color:var(--paper)}
 #nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:30px;z-index:50;background:#0b0a10}
 @media (max-width:640px){ .sb-team{font-size:15px;padding:5px 8px} .sb-score{font-size:22px} .sb-clock{font-size:15px;min-width:62px} #trainPanel{display:none} }
 @media (prefers-reduced-motion:reduce){ .float,#banner.show{animation-duration:.01s} }
@@ -287,19 +315,47 @@ body.touchy .float{font-size:15px} body.touchy .float.big{font-size:24px}
   </div>
 </section>
 
+<!-- Team-Auswahl & Umbenennen -->
+<div class="overlay" id="teamPicker" hidden>
+  <div class="ovBox">
+    <div class="ovHead"><h3 id="pickTitle">Team wählen</h3><button class="btn small" data-close>Schließen</button></div>
+    <div id="pickList"></div>
+  </div>
+</div>
+<div class="overlay" id="teamEdit" hidden>
+  <div class="ovBox small">
+    <div class="ovHead"><h3>Team umbenennen</h3></div>
+    <label class="fld">Name<input id="editName" maxlength="24" autocomplete="off"></label>
+    <label class="fld">Kürzel (3 Zeichen)<input id="editShort" maxlength="3" autocomplete="off"></label>
+    <p class="tip" style="color:var(--muted)">Wird nur auf diesem Gerät gespeichert.</p>
+    <div class="row"><button class="btn small" id="editReset">Original</button><button class="btn small" data-close>Abbrechen</button><button class="btn hot small" id="editSave">Speichern</button></div>
+  </div>
+</div>
+
 <!-- Setup -->
 <section class="screen dim" id="scr-setup" hidden>
   <div class="inner">
     <h2>Match einrichten</h2>
     <div class="panel" style="width:100%"><div class="lbl">Spielmodus</div><div class="modes" id="modeList"></div></div>
+    <div class="panel" style="width:100%"><div class="lbl">Schwierigkeit</div>
+      <div class="seg" data-opt="difficulty"><button data-v="anfaenger">Anfänger</button><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div>
+      <p class="diffDesc" id="diffDesc"></p>
+      <details class="tuneBox"><summary>Feinjustierung</summary>
+        <div class="tune">
+          <span>Spieltempo</span><div class="seg" data-opt="tempo"><button data-v="ruhig">Ruhig</button><button data-v="normal">Normal</button><button data-v="schnell">Schnell</button></div>
+          <span>Gegner-Torwart</span><div class="seg" data-opt="oppKeeper"><button data-v="schwach">Schwach</button><button data-v="normal">Normal</button><button data-v="stark">Stark</button></div>
+          <span>Gegner-Zweikämpfe</span><div class="seg" data-opt="aiTackle"><button data-v="zahm">Zahm</button><button data-v="normal">Normal</button><button data-v="hart">Hart</button></div>
+          <span>Deine Schusshilfe</span><div class="seg" data-opt="aim"><button data-v="aus">Aus</button><button data-v="normal">Normal</button><button data-v="stark">Stark</button></div>
+        </div>
+      </details>
+    </div>
     <div class="crews">
-      <div class="panel"><div class="lbl">Deine Crew</div><div id="crewHome"></div></div>
+      <div class="panel"><div class="lbl">Dein Team</div><div id="crewHome"></div></div>
       <div class="vs">VS</div>
       <div class="panel" id="setupAway"><div class="lbl">Gegner</div><div id="crewAway"></div></div>
     </div>
     <div class="panel" style="width:100%"><div class="lbl">Arena</div><div class="venues" id="venueList"></div></div>
     <div class="row">
-      <div class="panel"><div class="lbl">Schwierigkeit</div><div class="seg" data-opt="difficulty"><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div></div>
       <div class="panel"><div class="lbl">Spielzeit</div><div class="seg" data-opt="duration"><button data-v="2">2 Min</button><button data-v="3">3 Min</button><button data-v="5">5 Min</button></div></div>
     </div>
     <div class="row actions">
@@ -361,7 +417,11 @@ body.touchy .float{font-size:15px} body.touchy .float.big{font-size:24px}
       <span>Grafik</span><div class="seg" data-opt="quality"><button data-v="auto">Automatisch</button><button data-v="hoch">Hoch</button><button data-v="mittel">Schnell</button></div>
       <span>Touch-Steuerung</span><div class="seg" data-opt="touch"><button data-v="auto">Automatisch</button><button data-v="an">Immer an</button><button data-v="aus">Aus</button></div>
       <span>Vibration</span><div class="seg" data-opt="haptics"><button data-v="true">An</button><button data-v="false">Aus</button></div>
-      <span>Schwierigkeit</span><div class="seg" data-opt="difficulty"><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div>
+      <span>Schwierigkeit</span><div class="seg" data-opt="difficulty"><button data-v="anfaenger">Anfänger</button><button data-v="leicht">Leicht</button><button data-v="normal">Normal</button><button data-v="schwer">Schwer</button><button data-v="legende">Legende</button></div>
+      <span>Spieltempo</span><div class="seg" data-opt="tempo"><button data-v="ruhig">Ruhig</button><button data-v="normal">Normal</button><button data-v="schnell">Schnell</button></div>
+      <span>Gegner-Torwart</span><div class="seg" data-opt="oppKeeper"><button data-v="schwach">Schwach</button><button data-v="normal">Normal</button><button data-v="stark">Stark</button></div>
+      <span>Gegner-Zweikämpfe</span><div class="seg" data-opt="aiTackle"><button data-v="zahm">Zahm</button><button data-v="normal">Normal</button><button data-v="hart">Hart</button></div>
+      <span>Deine Schusshilfe</span><div class="seg" data-opt="aim"><button data-v="aus">Aus</button><button data-v="normal">Normal</button><button data-v="stark">Stark</button></div>
     </div>
     <button class="btn small" data-go="scr-title">Zurück</button>
   </div>

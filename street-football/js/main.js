@@ -2,7 +2,7 @@
 /* App: Renderer, Szene, Menü-Showcase, Spielstart/Pause, Einstellungen, Hauptschleife. */
 (function (SF) {
   const U = SF.U;
-  const DEFAULTS = { music: true, sfx: true, camera: 'weit', replays: true, quality: 'auto', difficulty: 'normal', duration: 3, touch: 'auto', haptics: true };
+  const DEFAULTS = { music: true, sfx: true, camera: 'weit', replays: true, quality: 'auto', difficulty: 'normal', duration: 3, touch: 'auto', haptics: true, tempo: 'normal', oppKeeper: 'normal', aim: 'normal', aiTackle: 'normal' };
   const App = SF.App = {
     settings: Object.assign({}, DEFAULTS),
     state: 'menu', match: null, venueId: null, venue: null, lastCfg: null,
@@ -203,7 +203,7 @@
     const I = SF.Input.state;
     if (App.state === 'match') {
       if (I.pauseP && App.match.phase !== 'replay') App.pause();
-      else App.match.update(dt);
+      else App.match.update(dt * (App.match.tempo || 1));
     } else if (App.state === 'pause') {
       if (I.pauseP) App.resume();
     } else if (App.state === 'results') {
