@@ -18,7 +18,15 @@ Arcade-Straßenfußball im Browser: 4 gegen 4 im Käfig, Banden statt Aus, Trick
 | Kamera wechseln | F | Back |
 | Pause | Esc / P | Start |
 
-Auf Touch-Geräten erscheinen ein virtueller Stick und Buttons.
+### Handy & Tablet
+
+Auf Touch-Geräten schaltet sich die Touch-Steuerung automatisch ein (in den Optionen: Automatisch / Immer an / Aus).
+
+- **Bewegen:** irgendwo auf die linke Bildschirmhälfte tippen – dort erscheint der Stick. Über den Rand hinaus ziehen = Sprint.
+- **Knöpfe rechts:** Schuss (halten = fester), Pass, Trick, Lupfer, Hoch, Sprint. Die Beschriftung wechselt je nach Situation (ohne Ball: *Wechsel* / *Tackling*, Mitspieler am Ball: *Fordern*, beim Jonglieren: *Welt* / *Volley* / *Runter*, in Tornähe: *Heber*); Knöpfe ohne Funktion werden abgeblendet.
+- **Tricks:** Trick antippen = Trick in Laufrichtung, über den Trick-Knopf wischen = Trick in Wischrichtung.
+- Quer- und Hochformat werden unterstützt (eigene Kamera fürs Hochformat), „Vollbild“ im Hauptmenü und Pausenmenü sperrt – wo der Browser es erlaubt – auf Querformat.
+- Grafik „Automatisch“ senkt auf Handys Schattenqualität und Pixeldichte und passt die Auflösung während des Spiels an die Bildrate an. Wechselt man die App, pausiert das Spiel.
 
 ## Modi
 

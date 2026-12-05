@@ -164,7 +164,7 @@
     const sun = new THREE.DirectionalLight(o.sunColor, o.sunI);
     sun.position.set(o.sunPos[0], o.sunPos[1], o.sunPos[2]);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const ss = (SF.App && SF.App.shadowSize) || 2048; sun.shadow.mapSize.set(ss, ss);
     const sc = sun.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 160;
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     sun.target.position.set(0, 0, 0); g.add(sun); g.add(sun.target);

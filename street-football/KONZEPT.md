@@ -83,7 +83,7 @@ Legende: ✅ im Prototyp · 🟡 teilweise / vereinfacht · ⏳ Roadmap
 | Soundeffekte & Publikum | ✅ | alles synthetisch (Schuss, Pfosten, Pfiff, Jubel …) |
 | MC / Kommentator | ⏳ | eingesprochene Samples oder Web Speech API |
 | Trick-Einblendungen, Combo-Anzeige | ✅ | schwebende Texte, Meter mit Pot-Anzeige |
-| Gamepad, Tastatur, Touch | ✅ | Touch: virtueller Stick + 6 Buttons |
+| Gamepad, Tastatur, Touch | ✅ | Touch: schwebender Stick (Sprint durch Überziehen), 6 kontextabhängige Buttons, Wisch-Tricks, Vibration, Hochformat-Kamera, adaptive Auflösung |
 
 ---
 

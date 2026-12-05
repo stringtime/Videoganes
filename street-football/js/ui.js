@@ -41,8 +41,35 @@
     UI.renderSetup();
     UI.renderTricks();
     SF.Input.setupTouch($('#touch'));
-    const touchy = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-    document.body.classList.toggle('touchy', touchy);
+    SF.Input.onTouchSeen = () => UI.applyTouch();
+    UI.applyTouch();
+    $('#rotOk').addEventListener('click', () => document.body.classList.add('rot-ok'));
+    // Vollbild (vor allem fürs Handy)
+    const root = document.documentElement;
+    const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+    $$('.fsBtn').forEach((b) => {
+      b.hidden = !canFs;
+      b.addEventListener('click', () => { SF.Audio.init(); SF.Audio.ui(); UI.toggleFullscreen(); });
+    });
+    const fsLabel = () => { const on = !!(document.fullscreenElement || document.webkitFullscreenElement); $$('.fsBtn').forEach((b) => { b.textContent = on ? 'Vollbild beenden' : 'Vollbild'; }); };
+    document.addEventListener('fullscreenchange', fsLabel); document.addEventListener('webkitfullscreenchange', fsLabel);
+  };
+
+  UI.applyTouch = function () {
+    const mode = app.settings.touch || 'auto';
+    const on = mode === 'an' || (mode === 'auto' && (SF.Input.isTouch() || 'ontouchstart' in window));
+    document.body.classList.toggle('touchy', on);
+    SF.Input.haptics = app.settings.haptics !== false;
+  };
+
+  UI.toggleFullscreen = function () {
+    const d = document, el = d.documentElement;
+    try {
+      if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+      const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' });
+      const lock = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } };
+      if (p && p.then) p.then(lock, () => {}); else lock();
+    } catch (e) { /* ignore */ }
   };
 
   UI.show = function (id) {
@@ -159,7 +186,30 @@
     else if (m.ball.owner && m.ball.owner.team === m.teams[0]) hint = pad ? 'A Ball fordern' : 'J Ball fordern';
     else hint = pad ? 'A Spieler wechseln · B Tackling (+RB Grätsche)' : 'J Spieler wechseln · K Tackling (+Shift = Grätsche)';
     setText($('#hint'), 'hint', hint);
+    if (document.body.classList.contains('touchy')) touchLabels(m, c, own);
   };
+
+  // Touch-Knöpfe beschriften sich je nach Spielsituation um
+  const tbs = {};
+  function tb(name, label, sub, off) {
+    const b = tbs[name] || (tbs[name] = $(`#touch [data-tb=${name}]`)); if (!b) return;
+    const html = sub ? `${label}<small>${sub}</small>` : label;
+    if (cache['tb' + name] !== html) { cache['tb' + name] = html; b.firstElementChild.innerHTML = html; }
+    if (cache['tbo' + name] !== off) { cache['tbo' + name] = off; b.classList.toggle('off', off); }
+  }
+  function touchLabels(m, c, own) {
+    const mate = !own && m.ball.owner && m.ball.owner.team === m.teams[0];
+    if (own && c.jug) {
+      tb('pass', 'Pass'); tb('shoot', 'Volley', 'halten'); tb('trick', 'Welt'); tb('flick', 'Runter'); tb('lob', 'Lupfer', '', true); tb('sprint', 'Sprint');
+    } else if (own) {
+      tb('pass', 'Pass'); tb('shoot', 'Schuss', 'halten'); tb('trick', 'Trick', 'wischen'); tb('flick', 'Hoch');
+      tb('lob', m.inChipRange && m.inChipRange(c) ? 'Heber' : 'Lupfer', '', false); tb('sprint', 'Sprint');
+    } else if (mate) {
+      tb('pass', 'Fordern'); tb('shoot', 'Schuss', '', true); tb('trick', 'Trick', '', true); tb('flick', 'Hoch', '', true); tb('lob', 'Lupfer', '', true); tb('sprint', 'Sprint');
+    } else {
+      tb('pass', 'Wechsel'); tb('shoot', 'Tackling', '+Sprint: Grätsche'); tb('trick', 'Trick', '', true); tb('flick', 'Hoch', '', true); tb('lob', 'Lupfer', '', true); tb('sprint', 'Sprint');
+    }
+  }
 
   // ---------------- Banner / Floats / Toasts ----------------
   let bannerT = null;

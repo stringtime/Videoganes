@@ -2,7 +2,7 @@
 /* App: Renderer, Szene, Menü-Showcase, Spielstart/Pause, Einstellungen, Hauptschleife. */
 (function (SF) {
   const U = SF.U;
-  const DEFAULTS = { music: true, sfx: true, camera: 'weit', replays: true, quality: 'hoch', difficulty: 'normal', duration: 3 };
+  const DEFAULTS = { music: true, sfx: true, camera: 'weit', replays: true, quality: 'auto', difficulty: 'normal', duration: 3, touch: 'auto', haptics: true };
   const App = SF.App = {
     settings: Object.assign({}, DEFAULTS),
     state: 'menu', match: null, venueId: null, venue: null, lastCfg: null,
@@ -25,6 +25,10 @@
     canvasHost.appendChild(r.domElement);
     App.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900);
     App.applyQuality();
+    // Handy: Tab im Hintergrund -> Pause; kein Kontextmenü bei langem Druck
+    document.addEventListener('visibilitychange', () => { if (document.hidden && App.state === 'match' && App.match && App.match.phase !== 'replay') App.pause(); });
+    document.addEventListener('contextmenu', (e) => { if (App.state === 'match' || e.target.closest('#touch')) e.preventDefault(); });
+    window.addEventListener('orientationchange', () => setTimeout(App.resize, 250));
     window.addEventListener('resize', App.resize);
     App.resize();
     SF.UI.init(App);
@@ -34,18 +38,43 @@
     // Audio erst nach Nutzerinteraktion
     const unlock = () => { SF.Audio.init(); SF.Audio.setMusic(App.settings.music); SF.Audio.setSfx(App.settings.sfx); SF.Audio.startMusic(); };
     window.addEventListener('pointerdown', unlock, { once: true });
+    // iOS gibt den AudioContext teils erst bei touchend frei
+    window.addEventListener('touchend', () => { try { SF.Audio.init(); } catch (e) { /* ignore */ } }, { passive: true });
     window.addEventListener('keydown', unlock, { once: true });
     App.last = performance.now();
     requestAnimationFrame(App.loop);
   };
 
+  const isMobile = () => SF.Input.isTouch() || 'ontouchstart' in window || Math.min(screen.width, screen.height) < 600;
   App.applyQuality = function () {
-    const hi = App.settings.quality === 'hoch';
-    App.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hi ? 2 : 1));
+    const q = App.settings.quality, dpr = window.devicePixelRatio || 1;
+    const mob = isMobile();
+    let maxPR, soft, shadow;
+    if (q === 'hoch') { maxPR = Math.min(dpr, 2); soft = true; shadow = 2048; }
+    else if (q === 'mittel') { maxPR = 1; soft = false; shadow = 1024; }
+    else if (mob) { maxPR = Math.min(dpr, 1.5); soft = false; shadow = 1024; } // Auto auf Handy/Tablet
+    else { maxPR = Math.min(dpr, 2); soft = true; shadow = 2048; }
+    App.maxPR = maxPR; App.pr = maxPR; App.adaptive = q === 'auto';
+    App.perf = { acc: 0, n: 0, t: 0 };
+    App.renderer.setPixelRatio(maxPR);
     App.renderer.shadowMap.enabled = true;
-    App.renderer.shadowMap.type = hi ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    App.renderer.shadowMap.type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    App.shadowSize = shadow;
+    const sun = App.venue && App.venue.sun;
+    if (sun && sun.shadow.mapSize.x !== shadow) { sun.shadow.mapSize.set(shadow, shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     App.resize();
   };
+  // Automatische Auflösung: läuft es zu langsam, wird die Pixeldichte stufenweise gesenkt (und wieder erhöht)
+  function adaptQuality(dt) {
+    if (!App.adaptive || document.hidden) return;
+    const P = App.perf; P.acc += dt; P.n++; P.t += dt;
+    if (P.t < 2.5) return;
+    const avg = P.acc / P.n; P.acc = 0; P.n = 0; P.t = 0;
+    let pr = App.pr;
+    if (avg > 1 / 42 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
+    else if (avg < 1 / 57 && pr < App.maxPR) pr = Math.min(App.maxPR, pr + 0.25);
+    if (pr !== App.pr) { App.pr = pr; App.renderer.setPixelRatio(pr); App.resize(); }
+  }
 
   App.resize = function () {
     const w = window.innerWidth, h = window.innerHeight;
@@ -162,11 +191,14 @@
     if (k === 'music') { SF.Audio.setMusic(v); if (v) SF.Audio.startMusic(); }
     if (k === 'sfx') SF.Audio.setSfx(v);
     if (k === 'quality') App.applyQuality();
+    if (k === 'touch' || k === 'haptics') SF.UI.applyTouch();
   };
 
   App.loop = function (now) {
     requestAnimationFrame(App.loop);
-    const dt = Math.min(0.05, (now - App.last) / 1000); App.last = now;
+    const raw = (now - App.last) / 1000; App.last = now;
+    const dt = Math.min(0.05, raw);
+    if (App.state === 'match' && raw < 0.5) adaptQuality(raw);
     SF.Input.update();
     const I = SF.Input.state;
     if (App.state === 'match') {

@@ -1351,7 +1351,11 @@
       } else {
         const fx = U.clamp(b.x, -F.HL + (close ? 4 : 7), F.HL - (close ? 4 : 7));
         const feverZoom = this.teams.some((T) => T.fever > 0) ? 0.92 : 1;
-        if (close) { tp = new V3(fx, 8.5 * portrait * feverZoom, b.z * 0.55 + 13.5 * portrait * feverZoom); tl = new V3(fx, 0.6, b.z * 0.6 - 1); }
+        if (aspect < 0.9) {
+          // Hochformat: steiler von oben und enger am Ball, damit das Feld den schmalen Bildschirm füllt
+          const px = U.clamp(b.x, -F.HL + 3, F.HL - 3), zz = close ? 0.8 : 1;
+          tp = new V3(px, 19 * zz * feverZoom, b.z * 0.4 + 14.5 * zz * feverZoom); tl = new V3(px, 0, b.z * 0.55 + 1.2);
+        } else if (close) { tp = new V3(fx, 8.5 * portrait * feverZoom, b.z * 0.55 + 13.5 * portrait * feverZoom); tl = new V3(fx, 0.6, b.z * 0.6 - 1); }
         else { tp = new V3(fx * 0.92, 11 * portrait * feverZoom, b.z * 0.35 + 17 * portrait * feverZoom); tl = new V3(fx * 0.94, 0.4, b.z * 0.5 - 1.2); }
       }
       const k = this.phase === 'goal' ? 2.5 : 3.5;

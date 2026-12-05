@@ -17,7 +17,7 @@
     tdx: 0, tdy: 0, // Trickrichtung (Bildschirm)
     device: 'keyboard',
   };
-  const touch = { mx: 0, my: 0, sprint: false, shoot: false, down: new Set(), up: new Set() };
+  const touch = { mx: 0, my: 0, sprint: false, stickSprint: false, shoot: false, tdx: null, tdy: 0, down: new Set(), up: new Set() };
   let pad = { prev: [], flickReady: true };
 
   window.addEventListener('keydown', (e) => {
@@ -65,9 +65,9 @@
     }
     // Touch
     if (Math.hypot(touch.mx, touch.my) > 0.15) { mx = touch.mx; my = touch.my; }
-    sprint = sprint || touch.sprint; shoot = shoot || touch.shoot;
+    sprint = sprint || touch.sprint || touch.stickSprint; shoot = shoot || touch.shoot;
     if (touch.down.has('pass')) passP = true; if (touch.down.has('shoot')) shootP = true; if (touch.up.has('shoot')) shootR = true;
-    if (touch.down.has('lob')) lobP = true; if (touch.down.has('trick')) { trickP = true; tdx = mx; tdy = my; } if (touch.down.has('flick')) flickP = true;
+    if (touch.down.has('lob')) lobP = true; if (touch.down.has('trick')) { trickP = true; if (touch.tdx !== null) { tdx = touch.tdx; tdy = touch.tdy; } else { tdx = mx; tdy = my; } } if (touch.down.has('flick')) flickP = true;
     if (touch.down.size) skipP = true;
     touch.down.clear(); touch.up.clear();
 
@@ -78,29 +78,79 @@
   };
 
   // ---------- Touch-Steuerung ----------
+  let touchSeen = matchMedia('(pointer: coarse)').matches;
+  I.isTouch = () => touchSeen;
+  I.onTouchSeen = null;
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && !touchSeen) { touchSeen = true; if (I.onTouchSeen) I.onTouchSeen(); }
+    if (e.pointerType === 'touch') st.device = 'touch';
+  }, true);
+  const buzz = (ms = 8) => { try { if (navigator.vibrate && I.haptics !== false) navigator.vibrate(ms); } catch (e) { /* ignore */ } };
+
   I.setupTouch = function (root) {
-    const stick = root.querySelector('.tstick'), knob = root.querySelector('.tknob');
+    const zone = root.querySelector('.tzone'), stick = root.querySelector('.tstick'), knob = root.querySelector('.tknob');
     let sid = null, cx = 0, cy = 0;
-    const R = 55;
-    stick.addEventListener('pointerdown', (e) => {
-      sid = e.pointerId; stick.setPointerCapture(sid);
-      const r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e);
-    });
+    const R = 56;
     const move = (e) => {
       if (e.pointerId !== sid) return;
       let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy);
+      const sprint = d > R * 1.25;
+      if (sprint !== touch.stickSprint) { touch.stickSprint = sprint; stick.classList.toggle('sprint', sprint); if (sprint) buzz(6); }
       if (d > R) { dx *= R / d; dy *= R / d; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       touch.mx = dx / R; touch.my = -dy / R;
     };
-    stick.addEventListener('pointermove', move);
-    const end = (e) => { if (e.pointerId !== sid) return; sid = null; touch.mx = touch.my = 0; knob.style.transform = ''; };
-    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+    zone.addEventListener('pointerdown', (e) => {
+      if (sid !== null) return;
+      e.preventDefault();
+      sid = e.pointerId; try { zone.setPointerCapture(sid); } catch (err) { /* ignore */ }
+      cx = e.clientX; cy = e.clientY;
+      stick.style.left = cx + 'px'; stick.style.top = cy + 'px';
+      stick.classList.add('active');
+      move(e);
+    });
+    zone.addEventListener('pointermove', move);
+    const end = (e) => {
+      if (e.pointerId !== sid) return;
+      sid = null; touch.mx = touch.my = 0; touch.stickSprint = false;
+      knob.style.transform = ''; stick.style.left = ''; stick.style.top = '';
+      stick.classList.remove('active', 'sprint');
+    };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+
     root.querySelectorAll('[data-tb]').forEach((b) => {
       const a = b.dataset.tb;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); touch.down.add(a); if (a === 'sprint') touch.sprint = true; if (a === 'shoot') touch.shoot = true; });
-      const rel = () => { b.classList.remove('on'); if (a === 'sprint') touch.sprint = false; if (a === 'shoot') { touch.shoot = false; touch.up.add('shoot'); } };
-      b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel); b.addEventListener('pointerleave', rel);
+      let pid = null, sx = 0, sy = 0, fired = false;
+      const fireTrick = (dx, dy) => {
+        if (fired) return; fired = true;
+        const d = Math.hypot(dx, dy);
+        if (d > 22) { touch.tdx = dx / d; touch.tdy = -dy / d; } else touch.tdx = null;
+        touch.down.add('trick');
+      };
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { /* ignore */ }
+        sx = e.clientX; sy = e.clientY; fired = false;
+        b.classList.add('on'); buzz();
+        if (a === 'trick') return; // Trick erst nach Wischen/Loslassen (Wischrichtung = Trickrichtung)
+        touch.down.add(a);
+        if (a === 'sprint') touch.sprint = true;
+        if (a === 'shoot') touch.shoot = true;
+      });
+      b.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pid || a !== 'trick') return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.hypot(dx, dy) > 34) fireTrick(dx, dy);
+      });
+      const rel = (e) => {
+        if (e.pointerId !== pid) return;
+        pid = null; b.classList.remove('on');
+        if (a === 'trick') fireTrick(e.clientX - sx, e.clientY - sy);
+        if (a === 'sprint') touch.sprint = false;
+        if (a === 'shoot') { touch.shoot = false; touch.up.add('shoot'); }
+      };
+      b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
   };
 })(window.SF);
