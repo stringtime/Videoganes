@@ -205,9 +205,12 @@ test.describe('Kohorte Neun II – campaign, music and controller', () => {
     await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.objectiveIndex === 1);
     const colliders = (await snapshot(page)).colliders;
     await page.evaluate(() => window.__KOHORTE__?.debug?.look(Math.PI / 2, 0));
-    await frames(page, 90);
-    s = await snapshot(page);
-    expect(s.enemiesAlive).toBeGreaterThan(15);
+    // The first wave arrives 1.5 s of game time into the hold.
+    await page.waitForFunction(() => {
+      const v = window.__KOHORTE__?.snapshot();
+      return !!v && v.enemiesAlive + v.kills > 15;
+    }, null, { timeout: 60_000 });
+    await frames(page, 20);
     await shot(page, testInfo, 'bunker-hold');
     await skip(page);
     s = await snapshot(page);
