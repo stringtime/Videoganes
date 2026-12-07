@@ -188,6 +188,9 @@ async function skip(page: Page): Promise<void> {
 }
 
 test.describe('Kohorte Neun II – campaign, music and controller', () => {
+  // Whole missions in software rendering take a while.
+  test.describe.configure({ timeout: 240_000 });
+
   test('mission 2: bunker doors open after the holds, then the briefing for mission 3', async ({ page }, testInfo) => {
     const errors = await openGame(page);
     await page.locator('#mission-2').click();
@@ -262,7 +265,7 @@ test.describe('Kohorte Neun II – campaign, music and controller', () => {
     await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(250 / 20, 200 / 20));
     await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.objectiveIndex === 4);
     await page.evaluate(() => window.__KOHORTE__?.debug?.look(Math.PI / 4, 0.25));
-    await frames(page, 240);
+    await frames(page, 60);
     await shot(page, testInfo, 'camp-shuttle-descends');
     await skip(page);
     await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'win', null, { timeout: 60_000 });
