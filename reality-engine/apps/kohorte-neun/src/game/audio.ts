@@ -25,6 +25,11 @@ export class Sfx {
     }
   }
 
+  /** The shared context (null until the first user gesture); music plays through it too. */
+  get audioContext(): AudioContext | null {
+    return this.context;
+  }
+
   beginFrame(): void {
     this.voicesThisFrame = 0;
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hasLineOfSight, type StaticBox } from '@reality/shared-game-logic';
 import { vec3 } from '@reality/engine-core';
 import { readConfig } from '../src/config.js';
-import { ENEMIES, MISSION_1, SQUAD } from '../src/game/data.js';
+import { BRIEFING, ENEMIES, MISSIONS, MISSION_1, MISSION_3, SQUAD, type MissionDef } from '../src/game/data.js';
 
 const wallBoxes = (): StaticBox[] =>
   MISSION_1.walls.map((w) => ({ min: vec3(w.x, 0, w.z), max: vec3(w.x + w.w, 3.6, w.z + w.d) }));
@@ -48,6 +48,66 @@ describe('Mission 1 data', () => {
       expect(def.melee ? def.range === 0 : def.range > 0).toBe(true);
     }
     expect(Object.keys(SQUAD)).toEqual(['kessel', 'funke', 'nadel']);
+  });
+});
+
+const boxesOf = (mission: MissionDef, openDoors: readonly string[] = []): StaticBox[] =>
+  mission.walls.filter((w) => !w.door || !openDoors.includes(w.door)).map((w) => ({ min: vec3(w.x, 0, w.z), max: vec3(w.x + w.w, 4, w.z + w.d) }));
+
+describe.each(MISSIONS.map((mission, i) => [i + 1, mission] as const))('Mission %i data', (_n, mission) => {
+  it('keeps spawn, enemies, wave spawns and objectives inside the map and outside walls', () => {
+    const boxes = boxesOf(mission);
+    const points: Array<[number, number, string]> = [[mission.spawn.x, mission.spawn.z, 'spawn']];
+    for (const [kind, x, z] of mission.enemies) points.push([x, z, kind]);
+    for (const o of mission.objectives) {
+      if ('x' in o) points.push([o.x, o.z, o.text]);
+      if (o.kind === 'hold') for (const [kind, x, z] of o.waves) points.push([x, z, `wave ${kind}`]);
+    }
+    for (const [x, z, what] of points) {
+      expect(x, what).toBeGreaterThan(0);
+      expect(x, what).toBeLessThan(mission.width);
+      expect(z, what).toBeGreaterThan(0);
+      expect(z, what).toBeLessThan(mission.depth);
+      expect(inside(x, z, boxes), `${what} (${x}, ${z}) lies in a wall`).toBe(false);
+    }
+  });
+
+  it('only opens doors that exist, and every door gets opened', () => {
+    const doors = new Set(mission.walls.flatMap((w) => (w.door ? [w.door] : [])));
+    const opened = mission.objectives.flatMap((o) => (o.kind === 'hold' && o.open ? [o.open] : []));
+    expect(new Set(opened)).toEqual(doors);
+  });
+
+  it('ends with an objective at a place (the extraction or the last hold)', () => {
+    expect(mission.objectives.length).toBeGreaterThanOrEqual(3);
+    expect(mission.objectives.every((o) => o.text.length > 0 && o.done.length > 0)).toBe(true);
+  });
+});
+
+describe('Campaign', () => {
+  it('has three missions with distinct themes and a briefing before missions 2 and 3', () => {
+    expect(MISSIONS.map((m) => m.theme)).toEqual(['jungle', 'metal', 'camp']);
+    expect(BRIEFING.between[0]).toBeNull();
+    expect(BRIEFING.between[1]?.title).toBeTruthy();
+    expect(BRIEFING.between[2]?.title).toBeTruthy();
+    expect(BRIEFING.ending.text.length).toBeGreaterThan(0);
+  });
+
+  it('bunker doors seal the inner rooms until they are opened', () => {
+    const [, bunker] = MISSIONS;
+    const a = { x: 30, z: 40 };
+    const b = { x: 45, z: 40 };
+    expect(hasLineOfSight(a, b, boxesOf(bunker!))).toBe(false);
+    expect(hasLineOfSight(a, b, boxesOf(bunker!, ['d1']))).toBe(true);
+  });
+
+  it('Nadel is locked in the cell block until the door opens', () => {
+    const rescue = MISSION_3.objectives.find((o) => o.kind === 'rescue');
+    expect(rescue).toBeDefined();
+    if (!rescue || !('x' in rescue)) return;
+    const outside = { x: rescue.x, z: 44 };
+    expect(hasLineOfSight(outside, rescue, boxesOf(MISSION_3))).toBe(false);
+    expect(hasLineOfSight(outside, rescue, boxesOf(MISSION_3, ['d1']))).toBe(true);
   });
 });
 

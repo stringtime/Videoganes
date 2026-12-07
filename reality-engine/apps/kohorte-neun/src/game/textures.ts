@@ -226,3 +226,167 @@ export function scorchTexture(scene: Scene, rng: Random): DynamicTexture {
     { alpha: true, wrap: false },
   );
 }
+
+// --- Bunker (metal) ---------------------------------------------------------
+
+export function metalFloor(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'metal-floor', 512, (ctx, n) => {
+    ctx.fillStyle = '#2a2e2b';
+    ctx.fillRect(0, 0, n, n);
+    const tones = ['#343935', '#2d322e', '#30352f'];
+    for (let a = 0; a < n; a += 128) {
+      for (let b = 0; b < n; b += 128) {
+        ctx.fillStyle = tones[((a + b) / 128) % 3]!;
+        ctx.fillRect(a + 3, b + 3, 122, 122);
+        ctx.fillStyle = 'rgba(255,255,255,.035)';
+        for (let i = 0; i < 10; i++) ctx.fillRect(a + 3, b + 3 + i * 12, 122, 5);
+        ctx.fillStyle = 'rgba(255,255,255,.09)';
+        ctx.fillRect(a + 3, b + 3, 122, 2);
+        ctx.fillStyle = 'rgba(0,0,0,.5)';
+        for (const [u, v] of [[10, 10], [112, 10], [10, 112], [112, 112]] as const) ctx.fillRect(a + u, b + v, 5, 5);
+      }
+    }
+    blobs(ctx, rng, n, ['rgba(40,25,10,.55)', 'rgba(10,10,10,.5)'], 40, 8, 46);
+    speckle(ctx, rng, n, 1500, ['#555', '#222']);
+  });
+}
+
+export function metalWall(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'metal-wall', 256, (ctx, n) => {
+    ctx.fillStyle = '#454d47';
+    ctx.fillRect(0, 0, n, n);
+    for (let b = 0; b < n; b += 64) {
+      ctx.fillStyle = b % 128 ? '#515a54' : '#4a534d';
+      ctx.fillRect(4, b + 4, n - 8, 56);
+      ctx.fillStyle = 'rgba(255,255,255,.12)';
+      ctx.fillRect(4, b + 4, n - 8, 2);
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(4, b + 58, n - 8, 2);
+      for (const u of [12, n - 16]) ctx.fillRect(u, b + 12, 4, 4);
+    }
+    blobs(ctx, rng, n, ['rgba(60,35,15,.4)'], 12, 4, 20);
+    // Hazard stripe along the floor edge (canvas bottom = bottom of the wall).
+    ctx.fillStyle = '#c8641e';
+    for (let a = 0; a < n; a += 32) ctx.fillRect(a, n - 14, 16, 10);
+  });
+}
+
+/** Blast door: diagonal hazard stripes. */
+export function doorTexture(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'door', 128, (ctx, n) => {
+    ctx.fillStyle = '#231a12';
+    ctx.fillRect(0, 0, n, n);
+    ctx.strokeStyle = '#d8761e';
+    ctx.lineWidth = 16;
+    for (let q = -n; q < n * 2; q += 44) {
+      ctx.beginPath();
+      ctx.moveTo(q, 0);
+      ctx.lineTo(q + n, n);
+      ctx.stroke();
+    }
+    speckle(ctx, rng, n, 400, ['#000', '#553']);
+  });
+}
+
+// --- Camp ------------------------------------------------------------------
+
+export function campGround(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'camp-ground', 512, (ctx, n) => {
+    ctx.fillStyle = '#4d3b2a';
+    ctx.fillRect(0, 0, n, n);
+    blobs(ctx, rng, n, ['#5c4732', '#3a2c20', '#6a5a3a', '#45362a'], 340, 6, 46);
+    speckle(ctx, rng, n, 4000, ['#7a6448', '#2c2118', '#8a7a58']);
+    const tufts = ['#7b7a44', '#8c7a50', '#5a5a30'];
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 900; i++) {
+      ctx.strokeStyle = tufts[i % 3]!;
+      const a = rng.range(0, n);
+      const b = rng.range(0, n);
+      ctx.beginPath();
+      ctx.moveTo(a, b);
+      ctx.lineTo(a + rng.range(-5, 5), b - rng.range(3, 10));
+      ctx.stroke();
+    }
+  });
+}
+
+/** Wooden crates / barricades. */
+export function campWood(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'camp-wood', 256, (ctx, n) => {
+    ctx.fillStyle = '#5d4a36';
+    ctx.fillRect(0, 0, n, n);
+    const planks = ['#6e583f', '#634f39', '#735c41'];
+    for (let b = 0; b < n; b += 32) {
+      ctx.fillStyle = planks[(b / 32) % 3]!;
+      ctx.fillRect(0, b + 2, n, 28);
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      for (let i = 0; i < 7; i++) ctx.fillRect(rng.range(0, n), b + rng.range(6, 24), rng.range(20, 70), 1);
+    }
+    ctx.strokeStyle = '#3a2c1e';
+    ctx.lineWidth = 9;
+    ctx.strokeRect(4, 4, n - 8, n - 8);
+    ctx.beginPath();
+    ctx.moveTo(4, 4);
+    ctx.lineTo(n - 4, n - 4);
+    ctx.stroke();
+    ctx.fillStyle = '#8a8a80';
+    for (const [a, b] of [[10, 10], [n - 14, 10], [10, n - 14], [n - 14, n - 14]] as const) ctx.fillRect(a, b, 5, 5);
+  });
+}
+
+export function concrete(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(scene, 'concrete', 256, (ctx, n) => {
+    ctx.fillStyle = '#6f6a60';
+    ctx.fillRect(0, 0, n, n);
+    blobs(ctx, rng, n, ['#7a756a', '#5e5a52', '#837d70'], 120, 6, 30);
+    speckle(ctx, rng, n, 3000, ['#4a4640', '#8e897c']);
+    ctx.fillStyle = 'rgba(40,30,20,.35)';
+    for (let i = 0; i < 10; i++) ctx.fillRect(rng.range(0, n), rng.range(n * 0.5, n), rng.range(2, 6), rng.range(30, 120));
+    ctx.strokeStyle = 'rgba(0,0,0,.3)';
+    ctx.lineWidth = 2;
+    for (let b = 0; b < n; b += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, b);
+      ctx.lineTo(n, b);
+      ctx.stroke();
+    }
+  });
+}
+
+export function grassTexture(scene: Scene, rng: Random): DynamicTexture {
+  return canvasTexture(
+    scene,
+    'dry-grass',
+    128,
+    (ctx) => {
+      const tones = ['#8a7a48', '#a08a52', '#6e6638', '#b09a60'];
+      for (let i = 0; i < 40; i++) {
+        ctx.strokeStyle = tones[i % 4]!;
+        ctx.lineWidth = rng.range(1.5, 3);
+        const b = rng.range(10, 118);
+        ctx.beginPath();
+        ctx.moveTo(b, 128);
+        ctx.quadraticCurveTo(b + rng.range(-10, 10), 70, b + rng.range(-30, 30), rng.range(20, 70));
+        ctx.stroke();
+      }
+    },
+    { alpha: true, wrap: false },
+  );
+}
+
+/** Soft vertical light cone under camp floodlights. */
+export function coneTexture(scene: Scene): DynamicTexture {
+  return canvasTexture(
+    scene,
+    'light-cone',
+    64,
+    (ctx, n) => {
+      const g = ctx.createLinearGradient(0, 0, 0, n);
+      g.addColorStop(0, 'rgba(255,255,255,.0)');
+      g.addColorStop(1, 'rgba(255,255,255,.9)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, n, n);
+    },
+    { alpha: true, wrap: false },
+  );
+}

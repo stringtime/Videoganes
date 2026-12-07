@@ -49,15 +49,17 @@ import {
 } from '@reality/shared-game-logic';
 import {
   FirstPersonCamera,
+  GamepadInput,
   KeyboardInput,
   RenderNodeC,
   RenderQuality,
   createRenderSyncSystem,
+  lookCurve,
   wrapAngle,
   type BrowserRuntime,
 } from '@reality/web-runtime';
 import { Sfx } from './audio.js';
-import { BRIEFING, ENEMIES, MISSION_1, SQUAD, type EnemyDef, type EnemyKind, type MissionDef, type ObjectiveDef, type SquadDef, type SquadKey } from './data.js';
+import { BRIEFING, ENEMIES, MISSIONS, SQUAD, type EnemyDef, type EnemyKind, type MissionDef, type ObjectiveDef, type SquadDef, type SquadKey } from './data.js';
 import { Effects } from './fx.js';
 import { Hud, type MarkerSpec } from './hud.js';
 import {
@@ -69,8 +71,10 @@ import {
   type ModelInstance,
   type ModelTemplate,
 } from './models.js';
+import { Music } from './music.js';
+import { combatTarget } from './musicMath.js';
 import { Overlay } from './overlay.js';
-import { buildJungleWorld, type MissionWorld } from './world.js';
+import { buildMissionWorld, type MissionWorld } from './world.js';
 
 export type GameState = 'menu' | 'play' | 'pause' | 'outro' | 'over' | 'win';
 type Team = 'f' | 'e';
@@ -85,13 +89,20 @@ const BINDINGS = {
   lookRight: ['ArrowRight'],
   lookUp: ['ArrowUp'],
   lookDown: ['ArrowDown'],
-  hold: ['KeyQ'],
-  focus: ['KeyE'],
-  revive: ['KeyF'],
-  grenade: ['KeyG'],
-  reload: ['KeyR'],
-  pause: ['KeyP'],
+  hold: ['KeyQ', 'Pad:Y'],
+  focus: ['KeyE', 'Pad:LB'],
+  revive: ['KeyF', 'Pad:B'],
+  grenade: ['KeyG', 'Pad:RB'],
+  reload: ['KeyR', 'Pad:X'],
+  pause: ['KeyP', 'Pad:Start'],
+  fire: ['Pad:RT'],
+  sprint: ['Pad:L3'],
 } as const;
+
+const KEYS_HELP = [
+  'Tastatur: WASD bewegen · Shift sprinten · Maus zielen · Linksklick feuern · Rechtsklick/G Granate · R nachladen · Q Position halten/folgen · E Feuer auf Ziel · F Kamerad wiederbeleben · P Pause · M Musik · F3 Leistungsdaten · F4 Grafikstufe',
+  'Controller: linker Stick bewegen (L3 sprinten) · rechter Stick zielen · RT feuern · RB Granate · X nachladen · Y halten/folgen · LB Feuer auf Ziel · B wiederbeleben · Start Pause',
+].join('\n');
 
 const PLAYER_SPEED = { walk: 6, run: 9 };
 const MAG_SIZE = 30;
@@ -136,6 +147,8 @@ interface Unit {
   grenadeCooldown: number;
   dead: boolean;
   lastPos: { x: number; z: number };
+  /** Hit flash timer (enemies light up briefly when hit). */
+  flash: number;
 }
 
 interface Bolt {
@@ -175,6 +188,13 @@ export interface GameOptions {
 
 export interface GameSnapshot {
   state: GameState;
+  missionIndex: number;
+  missionId: string;
+  doorsOpen: number;
+  colliders: number;
+  captive: boolean;
+  music: { theme: string; level: number; enabled: boolean };
+  gamepad: { connected: boolean; active: boolean };
   objectiveIndex: number;
   objective: string;
   enemiesAlive: number;
@@ -195,19 +215,31 @@ const yawTo = (fromX: number, fromZ: number, toX: number, toZ: number): number =
 export class KohorteGame {
   state: GameState = 'menu';
   readonly camera: FirstPersonCamera;
-  readonly renderQuality: RenderQuality;
-  private readonly mission: MissionDef = MISSION_1;
-  private readonly world: MissionWorld;
+  renderQuality!: RenderQuality;
+  private missionIndex = 0;
+  private mission: MissionDef = MISSIONS[0]!;
+  private world: MissionWorld | null = null;
   private readonly fx: Effects;
   private readonly sfx = new Sfx();
+  private readonly music = new Music(() => this.sfx.audioContext);
   private readonly hud = new Hud();
   private readonly overlay = new Overlay();
   private readonly actions = new ActionMap(BINDINGS);
   private readonly keyboard: KeyboardInput;
+  private readonly pad: GamepadInput;
   private readonly rng: Random;
   private readonly templates: Record<EnemyKind | SquadKey, ModelTemplate>;
   private readonly controller = new AbortController();
-  private readonly boxes: StaticBox[];
+  private boxes: StaticBox[] = [];
+  private readonly boxEntities = new Map<StaticBox, Entity>();
+  private readonly bounds = { minX: 0, maxX: 1, minZ: 0, maxZ: 1 };
+  private readonly shuttle: ModelTemplate;
+  private captive: ModelInstance | null = null;
+  private doorsOpened = 0;
+  private padActive = false;
+  private padSprint = false;
+  private navCooldown = 0;
+  private forceObjective = false;
   private readonly grenadePool: Mesh[] = [];
   private readonly zone: Mesh;
   private readonly holdRing: Mesh;
@@ -231,6 +263,7 @@ export class KohorteGame {
   private fireCooldown = 0;
   private grenadeCount = 3;
   private firing = false;
+  private mouseFiring = false;
   private grenadeRequest = false;
   private playerFacing = 0;
   private downTime = 0;
@@ -252,32 +285,12 @@ export class KohorteGame {
     this.camera.pitch = -0.05;
     scene.activeCamera = this.camera.camera;
 
-    // RenderQuality needs the sun, which the world creates; build the world with a
-    // temporary holder and hand casters over once the pipeline exists.
-    let quality: RenderQuality | null = null;
-    const pendingCasters: Parameters<RenderQuality['addShadowCaster']>[0][] = [];
-    const casterProxy = {
-      addShadowCaster: (mesh: Parameters<RenderQuality['addShadowCaster']>[0]) => {
-        if (quality) quality.addShadowCaster(mesh);
-        else pendingCasters.push(mesh);
-      },
-    } as unknown as RenderQuality;
-    this.world = buildJungleWorld(scene, this.mission, casterProxy, options.seed);
-    quality = new RenderQuality(runtime.engine, scene, this.camera.camera, this.world.environment.sun);
-    for (const mesh of pendingCasters) quality.addShadowCaster(mesh);
-    this.renderQuality = quality;
-    const pipeline = quality.pipeline;
-    pipeline.bloomThreshold = 0.82;
-    pipeline.bloomWeight = 0.45;
-    pipeline.imageProcessing.contrast = 1.15;
-    pipeline.imageProcessing.exposure = 1.0;
-    pipeline.imageProcessing.vignetteEnabled = true;
-    pipeline.imageProcessing.vignetteWeight = 2.2;
-    pipeline.imageProcessing.vignetteColor.set(0.05, 0.02, 0, 0);
-    runtime.setQualityApplier((tier) => quality.apply(tier));
-
-    this.boxes = this.world.boxes;
-    for (const box of this.boxes) core.world.add(core.world.createEntity(), StaticBoxC, box);
+    // Up to 8 lights per material: sun, sky, muzzle, blast plus fires / alarm lamps.
+    const moreLights = (material: unknown): void => {
+      if (material && typeof material === 'object' && 'maxSimultaneousLights' in material) (material as { maxSimultaneousLights: number }).maxSimultaneousLights = 8;
+    };
+    for (const material of scene.materials) moreLights(material);
+    scene.onNewMaterialAddedObservable.add(moreLights);
 
     // --- Models -------------------------------------------------------------
     const materials = createModelMaterials(scene);
@@ -290,11 +303,9 @@ export class KohorteGame {
       turret: buildEnemy(scene, materials, 'turret'),
       brute: buildEnemy(scene, materials, 'brute'),
     };
-    const shuttle = buildShuttle(scene, materials);
-    const spot = this.world.shuttleSpot;
-    shuttle.root.position.set(spot.x, 0, spot.z);
-    shuttle.root.rotation.y = spot.yaw;
-    for (const mesh of shuttle.meshes) quality.addShadowCaster(mesh);
+    for (const template of Object.values(this.templates)) template.enableTint();
+    this.shuttle = buildShuttle(scene, materials);
+    this.buildWorld(0);
 
     // First-person rifle, drawn in a later rendering group so it never clips into walls.
     this.viewModel = buildViewModel(scene, materials);
@@ -352,17 +363,27 @@ export class KohorteGame {
 
     // --- Input ---------------------------------------------------------------
     this.keyboard = new KeyboardInput(this.actions, window, new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'KeyF', 'KeyG', 'KeyR']));
+    this.pad = new GamepadInput(this.actions);
     const signal = this.controller.signal;
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.code === 'KeyM' && !event.repeat) this.toggleMusic();
+      },
+      { signal },
+    );
+    // Mouse use hides the controller focus ring again.
+    window.addEventListener('mousemove', () => this.setPadActive(false), { signal });
     const onPointerDown = (event: MouseEvent): void => {
       if (this.state !== 'play') return;
       if (event.target !== canvas && !this.camera.locked) return;
       if (!this.camera.locked) void this.lockPointer();
       if (event.button === 2) this.grenadeRequest = true;
-      else if (event.button === 0) this.firing = true;
+      else if (event.button === 0) this.mouseFiring = true;
     };
     document.addEventListener('mousedown', onPointerDown, { signal });
-    window.addEventListener('mouseup', () => (this.firing = false), { signal });
-    window.addEventListener('blur', () => (this.firing = false), { signal });
+    window.addEventListener('mouseup', () => (this.mouseFiring = false), { signal });
+    window.addEventListener('blur', () => (this.mouseFiring = false), { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
     this.camera.onLockChange((locked) => {
       if (locked) {
@@ -374,11 +395,8 @@ export class KohorteGame {
     });
 
     // --- Systems -------------------------------------------------------------
-    const movement = createCharacterMovementSystem({
-      gravity: 20,
-      groundHeight: () => 0,
-      bounds: { minX: 0, maxX: this.mission.width, minZ: 0, maxZ: this.mission.depth },
-    });
+    // The bounds object is kept by reference and updated per mission.
+    const movement = createCharacterMovementSystem({ gravity: 20, groundHeight: () => 0, bounds: this.bounds });
     core
       .addFixedSystem(createTransformSnapshotSystem())
       .addFixedSystem({ name: 'kohorte-player', update: ({ dt }) => this.state === 'play' && this.updatePlayer(dt) })
@@ -391,7 +409,71 @@ export class KohorteGame {
       .addFrameSystem(createRenderSyncSystem())
       .addFrameSystem({ name: 'kohorte-present', update: ({ dt, alpha }) => this.present(dt, alpha) });
 
-    this.hud.setMission(`MISSION 1 · ${this.mission.name.toUpperCase()}`);
+    this.spawnAll();
+  }
+
+  /** Build mission `index`'s world: colliders, lights, render pipeline, shuttle. */
+  private buildWorld(index: number): void {
+    const { runtime } = this;
+    const { scene, core } = runtime;
+    this.missionIndex = index;
+    this.mission = MISSIONS[index]!;
+    if (this.world) {
+      for (const entity of this.boxEntities.values()) core.world.destroyEntity(entity);
+      this.boxEntities.clear();
+      this.world.dispose();
+      this.renderQuality.dispose();
+    }
+    // RenderQuality needs the sun, which the world creates; build the world with a
+    // temporary holder and hand casters over once the pipeline exists.
+    let quality: RenderQuality | null = null;
+    const pendingCasters: Parameters<RenderQuality['addShadowCaster']>[0][] = [];
+    const casterProxy = {
+      addShadowCaster: (mesh: Parameters<RenderQuality['addShadowCaster']>[0]) => {
+        if (quality) quality.addShadowCaster(mesh);
+        else pendingCasters.push(mesh);
+      },
+    } as unknown as RenderQuality;
+    const world = buildMissionWorld(scene, this.mission, casterProxy, this.options.seed);
+    this.world = world;
+    const q = new RenderQuality(runtime.engine, scene, this.camera.camera, world.environment.sun);
+    quality = q;
+    for (const mesh of pendingCasters) q.addShadowCaster(mesh);
+    this.renderQuality = q;
+    const pipeline = q.pipeline;
+    const dark = this.mission.theme === 'metal';
+    pipeline.bloomThreshold = dark ? 0.7 : 0.82;
+    pipeline.bloomWeight = dark ? 0.6 : 0.45;
+    pipeline.imageProcessing.contrast = 1.15;
+    pipeline.imageProcessing.exposure = dark ? 1.15 : 1.0;
+    pipeline.imageProcessing.vignetteEnabled = true;
+    pipeline.imageProcessing.vignetteWeight = 2.2;
+    pipeline.imageProcessing.vignetteColor.set(0.05, 0.02, 0, 0);
+    runtime.setQualityApplier((tier) => q.apply(tier));
+
+    this.boxes = world.boxes;
+    for (const box of this.boxes) {
+      const entity = core.world.createEntity();
+      core.world.add(entity, StaticBoxC, box);
+      this.boxEntities.set(box, entity);
+    }
+    this.bounds.maxX = this.mission.width;
+    this.bounds.maxZ = this.mission.depth;
+    this.doorsOpened = 0;
+
+    const spot = world.shuttleSpot;
+    this.shuttle.root.position.set(spot.x, spot.airborne ? 60 : 0, spot.z);
+    this.shuttle.root.rotation.y = spot.yaw;
+    this.shuttle.root.setEnabled(this.mission.theme !== 'metal');
+    for (const mesh of this.shuttle.meshes) q.addShadowCaster(mesh);
+
+    this.hud.setMission(`MISSION ${index + 1} · ${this.mission.name.toUpperCase()}`);
+    this.music.setTheme(this.mission.theme);
+  }
+
+  /** Switch to another mission (rebuilds the world) and reset all units. */
+  private loadMission(index: number): void {
+    this.buildWorld(index);
     this.spawnAll();
   }
 
@@ -403,16 +485,37 @@ export class KohorteGame {
     this.overlay.show({
       kicker: BRIEFING.kicker,
       title: BRIEFING.title,
-      paragraphs: [...BRIEFING.text, `Mission 1 · ${this.mission.name}`],
-      keys: 'WASD bewegen · Shift sprinten · Maus zielen · Linksklick feuern · Rechtsklick/G Granate · R nachladen · Q Position halten/folgen · E Feuer auf Ziel · F Kamerad wiederbeleben · P Pause · F3 Leistungsdaten · F4 Grafikstufe',
-      buttons: [{ label: 'Einsatz starten', id: 'start-mission', onClick: () => this.begin() }],
+      paragraphs: [...BRIEFING.text, `Mission 1 · ${MISSIONS[0]!.name}`],
+      keys: KEYS_HELP,
+      buttons: [
+        { label: 'Einsatz starten', id: 'start-mission', onClick: () => this.begin(0) },
+        { label: `Mission 2 · ${MISSIONS[1]!.name}`, ghost: true, id: 'mission-2', onClick: () => this.begin(1) },
+        { label: `Mission 3 · ${MISSIONS[2]!.name}`, ghost: true, id: 'mission-3', onClick: () => this.begin(2) },
+        { label: this.music.enabled ? 'Musik: an' : 'Musik: aus', ghost: true, id: 'toggle-music', onClick: () => this.toggleMusic() },
+      ],
     });
   }
 
-  /** Start (or restart) the mission from a user gesture. */
-  begin(): void {
+  private toggleMusic(): void {
     this.sfx.unlock();
-    if (this.state !== 'menu') this.spawnAll();
+    this.music.setEnabled(!this.music.enabled);
+    const button = document.getElementById('toggle-music');
+    if (button) button.textContent = this.music.enabled ? 'Musik: an' : 'Musik: aus';
+    if (this.state === 'play') this.say(this.music.enabled ? 'Musik an' : 'Musik aus');
+  }
+
+  private setPadActive(on: boolean): void {
+    if (this.padActive === on) return;
+    this.padActive = on;
+    document.body.classList.toggle('pad', on);
+  }
+
+  /** Start (or restart) mission `index` from a user gesture. */
+  begin(index = this.missionIndex): void {
+    this.sfx.unlock();
+    if (index !== this.missionIndex || this.doorsOpened > 0) this.loadMission(index);
+    else if (this.state !== 'menu') this.spawnAll();
+    this.music.setTheme(this.mission.theme);
     this.overlay.hide();
     this.hud.show(true);
     document.body.classList.add('play');
@@ -432,7 +535,7 @@ export class KohorteGame {
   pause(): void {
     if (this.state !== 'play') return;
     this.state = 'pause';
-    this.firing = false;
+    this.mouseFiring = false;
     this.actions.releaseAll();
     this.camera.releaseLock();
     document.body.classList.remove('play');
@@ -458,12 +561,12 @@ export class KohorteGame {
 
   private restart(): void {
     this.state = 'over';
-    this.begin();
+    this.begin(this.missionIndex);
   }
 
   private endScreen(kind: 'over' | 'win'): void {
     this.state = kind;
-    this.firing = false;
+    this.mouseFiring = false;
     this.camera.releaseLock();
     document.body.classList.remove('play');
     this.hud.show(false);
@@ -474,12 +577,28 @@ export class KohorteGame {
         paragraphs: ['Niemand ist mehr auf den Beinen. Bleibt in Deckung, haltet den Trupp zusammen und belebt Gefallene mit F.'],
         buttons: [{ label: 'Mission neu starten', id: 'restart', onClick: () => this.restart() }],
       });
-    } else {
+    } else if (this.missionIndex + 1 < MISSIONS.length) {
+      const next = BRIEFING.between[this.missionIndex + 1];
       this.overlay.show({
-        kicker: BRIEFING.outro.kicker,
-        title: BRIEFING.outro.title,
-        paragraphs: [BRIEFING.outro.text, `Feinde ausgeschaltet: ${this.kills}`],
-        buttons: [{ label: 'Nochmal spielen', id: 'restart', onClick: () => this.restart() }],
+        kicker: next?.kicker ?? `Mission ${this.missionIndex + 2}`,
+        title: next?.title ?? MISSIONS[this.missionIndex + 1]!.name,
+        paragraphs: [...(next?.text ?? []), `${this.mission.name} abgeschlossen · Feinde ausgeschaltet: ${this.kills}`],
+        buttons: [
+          { label: 'Weiter', id: 'next-mission', onClick: () => this.begin(this.missionIndex + 1) },
+          { label: 'Mission wiederholen', ghost: true, id: 'restart', onClick: () => this.restart() },
+        ],
+      });
+    } else {
+      this.music.setTheme('ending');
+      const ending = BRIEFING.ending;
+      this.overlay.show({
+        kicker: ending.kicker,
+        title: ending.title,
+        paragraphs: [...ending.text, `Feinde ausgeschaltet: ${this.kills}`],
+        buttons: [
+          { label: 'Nochmal von vorn', id: 'restart-campaign', onClick: () => this.begin(0) },
+          { label: 'Mission wiederholen', ghost: true, id: 'restart', onClick: () => this.restart() },
+        ],
       });
     }
   }
@@ -506,14 +625,35 @@ export class KohorteGame {
     this.downTime = 0;
     this.outroTimer = -1;
     this.damageFlash = 0;
+    this.forceObjective = false;
+    this.padSprint = false;
 
     const { x, z } = this.mission.spawn;
-    this.player = this.spawnUnit('f', 'player', x, z, Math.PI / 2);
-    this.camera.yaw = Math.PI / 2;
+    // Face the first objective that has a position.
+    const first = this.mission.objectives.find((o) => 'x' in o);
+    const yaw = first && 'x' in first ? yawTo(x, z, first.x, first.z) : Math.PI / 2;
+    this.player = this.spawnUnit('f', 'player', x, z, yaw);
+    this.camera.yaw = yaw;
     this.camera.pitch = -0.05;
-    this.playerFacing = this.camera.yaw;
-    this.squad = [this.spawnUnit('f', 'kessel', x - 2, z - 2.5, Math.PI / 2), this.spawnUnit('f', 'funke', x - 2, z + 2.5, Math.PI / 2)];
-    for (const [kind, ex, ez] of this.mission.enemies) this.enemies.push(this.spawnUnit('e', kind, ex, ez, -Math.PI / 2));
+    this.playerFacing = yaw;
+    const behind = (back: number, side: number): [number, number] => [x + Math.sin(yaw) * back + Math.cos(yaw) * side, z + Math.cos(yaw) * back - Math.sin(yaw) * side];
+    this.squad = [this.spawnUnit('f', 'kessel', ...behind(-2, -2.5), yaw), this.spawnUnit('f', 'funke', ...behind(-2, 2.5), yaw)];
+    for (const [kind, ex, ez] of this.mission.enemies) this.enemies.push(this.spawnUnit('e', kind, ex, ez, yawTo(ex, ez, x, z)));
+    this.rebuildSquadHud();
+
+    // Rescue missions: the prisoner waits in the cell until freed.
+    this.captive?.dispose();
+    this.captive = null;
+    const rescue = this.mission.objectives.find((o) => o.kind === 'rescue');
+    if (rescue && rescue.kind === 'rescue') {
+      const captive = this.templates.nadel.spawn('captive-nadel');
+      captive.root.position.set(rescue.x, 0, rescue.z);
+      for (const mesh of captive.meshes) this.renderQuality.addShadowCaster(mesh);
+      this.captive = captive;
+    }
+  }
+
+  private rebuildSquadHud(): void {
     this.hud.buildSquad(this.squad.map((s) => ({ name: s.name, id: s.squad!.id, stripe: s.squad!.stripe })));
   }
 
@@ -582,6 +722,7 @@ export class KohorteGame {
       grenadeCooldown: 6,
       dead: false,
       lastPos: { x, z },
+      flash: 0,
     };
   }
 
@@ -646,8 +787,10 @@ export class KohorteGame {
     if (u === this.player) {
       this.damageFlash = 0.5;
       this.camera.shake(0.12);
+      this.pad.vibrate(0.35, 0.6, 120);
     }
     if (u.team === 'e') {
+      u.flash = 0.09;
       u.aware = true;
       u.lastX = this.player.transform.position.x;
       u.lastZ = this.player.transform.position.z;
@@ -707,6 +850,7 @@ export class KohorteGame {
     const dPlayer = Math.hypot(g.x - pp.x, g.z - pp.z);
     this.sfx.noise(0.7, 0.25 * Math.max(0, 1 - dPlayer / 50));
     if (dPlayer < 14) this.camera.shake(0.45 * (1 - dPlayer / 14));
+    if (dPlayer < 25) this.pad.vibrate(1 - dPlayer / 25, 0.8 * (1 - dPlayer / 25), 260);
     for (const e of [...this.enemies]) {
       const d = Math.hypot(e.transform.position.x - g.x, e.transform.position.z - g.z);
       if (d < 6 && this.los({ x: g.x, z: g.z }, e)) this.hit(e, 150 * (1 - d / 8));
@@ -726,9 +870,14 @@ export class KohorteGame {
       return;
     }
     if (!p.health.down) {
-      p.intent.moveX = a.axis('left', 'right');
-      p.intent.moveZ = a.axis('back', 'forward');
-      p.intent.run = a.isActive('run');
+      const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
+      p.intent.moveX = clamp1(a.axis('left', 'right') + this.pad.move.x);
+      p.intent.moveZ = clamp1(a.axis('back', 'forward') + this.pad.move.y);
+      // L3 latches sprint until the stick is released.
+      if (a.wasTriggered('sprint')) this.padSprint = true;
+      if (Math.hypot(this.pad.move.x, this.pad.move.y) < 0.3) this.padSprint = false;
+      p.intent.run = a.isActive('run') || this.padSprint;
+      this.firing = this.mouseFiring || a.isActive('fire');
       p.intent.referenceYaw = this.camera.yaw;
       this.playerFacing += wrapAngle(this.camera.yaw - this.playerFacing) * Math.min(1, dt * 3);
       p.face = this.camera.yaw;
@@ -825,6 +974,7 @@ export class KohorteGame {
     this.camera.kick(0.004, this.rng.range(-0.002, 0.002));
     this.sfx.tone(320, 0.08, 'square', 0.04);
     this.sfx.noise(0.05, 0.05);
+    this.pad.vibrate(0.05, 0.25, 45);
   }
 
   private toggleHold(): void {
@@ -1180,7 +1330,7 @@ export class KohorteGame {
     const pp = this.player.transform.position;
     const st = this.objectiveState;
     let done = false;
-    if (o.kind === 'reach') done = !this.player.health.down && Math.hypot(pp.x - o.x, pp.z - o.z) < o.r;
+    if (o.kind === 'reach' || o.kind === 'rescue') done = !this.player.health.down && Math.hypot(pp.x - o.x, pp.z - o.z) < o.r;
     else if (o.kind === 'clear') done = this.enemies.length === 0;
     else {
       if (!this.player.health.down && Math.hypot(pp.x - o.x, pp.z - o.z) < o.r) st.progress += dt;
@@ -1194,7 +1344,13 @@ export class KohorteGame {
       }
       done = st.progress >= o.seconds;
     }
+    if (this.forceObjective) {
+      done = true;
+      this.forceObjective = false;
+    }
     if (!done) return;
+    if (o.kind === 'hold' && o.open) this.openDoor(o.open);
+    if (o.kind === 'rescue') this.freeCaptive();
     this.objectiveIndex++;
     this.objectiveState = { progress: 0, waveTimer: 1.5, waveIndex: 0 };
     this.sfx.tone(880, 0.2, 'triangle', 0.04);
@@ -1206,16 +1362,65 @@ export class KohorteGame {
     }
   }
 
+  private openDoor(id: string): void {
+    if (!this.world) return;
+    const removed = this.world.openDoor(id);
+    for (const box of removed) {
+      const entity = this.boxEntities.get(box);
+      if (entity !== undefined) this.runtime.core.world.destroyEntity(entity);
+      this.boxEntities.delete(box);
+      const cx = (box.min.x + box.max.x) / 2;
+      const cz = (box.min.z + box.max.z) / 2;
+      const len = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+      const alongX = box.max.x - box.min.x > box.max.z - box.min.z;
+      for (let k = -1; k <= 1; k++) {
+        const x = cx + (alongX ? (k * len) / 3 : 0);
+        const z = cz + (alongX ? 0 : (k * len) / 3);
+        this.fx.burst(x, 1.5, z, '#ffd080', 20, 6, 2, 0.14);
+        this.fx.smoke(x, 1, z, 6, '#4a4642', 1.6);
+      }
+    }
+    if (removed.length > 0) {
+      this.doorsOpened++;
+      const pp = this.player.transform.position;
+      this.sfx.noise(0.6, 0.12);
+      this.sfx.tone(70, 0.8, 'sawtooth', 0.06);
+      const d = Math.hypot((removed[0]!.min.x + removed[0]!.max.x) / 2 - pp.x, (removed[0]!.min.z + removed[0]!.max.z) / 2 - pp.z);
+      if (d < 25) this.camera.shake(0.2);
+    }
+  }
+
+  private freeCaptive(): void {
+    const at = this.captive?.root.position;
+    const x = at?.x ?? this.player.transform.position.x;
+    const z = at?.z ?? this.player.transform.position.z;
+    this.captive?.dispose();
+    this.captive = null;
+    if (this.squad.some((s) => s.kind === 'nadel')) return;
+    const nadel = this.spawnUnit('f', 'nadel', x, z, this.camera.yaw);
+    nadel.health.hp = 60;
+    this.squad.push(nadel);
+    this.rebuildSquadHud();
+    this.sfx.tone(520, 0.3, 'triangle', 0.05);
+  }
+
   // ---------------------------------------------------------------- per frame
 
   private present(dt: number, alpha: number): void {
     const playing = this.state === 'play';
     const fdt = playing ? dt : 0;
     const a = this.actions;
+    this.pollGamepad(dt);
     if (playing && !this.player.health.down) {
       const turn = a.axis('lookLeft', 'lookRight');
       const tilt = a.axis('lookDown', 'lookUp');
       if (turn || tilt) this.camera.look((turn * 2.2 * dt) / this.camera.sensitivity, (-tilt * 1.5 * dt) / this.camera.sensitivity);
+      const look = this.pad.look;
+      if (look.x || look.y) {
+        // Slightly slower turning while the crosshair is on an enemy (gentle aim assist).
+        const slow = this.enemyUnderCrosshair() ? 0.5 : 1;
+        this.camera.look((lookCurve(look.x) * 3.2 * slow * dt) / this.camera.sensitivity, (-lookCurve(look.y) * 2.2 * slow * dt) / this.camera.sensitivity);
+      }
     }
 
     // Camera at the interpolated player position.
@@ -1243,6 +1448,11 @@ export class KohorteGame {
     for (const u of [...this.squad, ...this.enemies]) {
       const m = u.model;
       if (!m) continue;
+      if (m.tint && (u.flash > 0 || m.tint.r !== 1)) {
+        u.flash = Math.max(0, u.flash - dt);
+        const k = u.flash / 0.09;
+        m.tint.set(1 + k * 3.5, 1 + k * 2, 1 + k * 1.2, 1);
+      }
       u.visualFace = lerpAngle(u.visualFace, u.face, Math.min(1, dt * 10));
       m.root.rotation.y = u.visualFace;
       const swing = Math.sin(u.walk * 2.2) * 0.6;
@@ -1271,12 +1481,70 @@ export class KohorteGame {
       this.holdRing.position.set(this.marker.x, 0.06, this.marker.z);
       this.holdRing.scaling.setAll(1 + Math.sin(t * 5) * 0.08);
     } else this.holdRing.setEnabled(false);
-    this.world.beaconLight.setEnabled(Math.sin(t * 5) > 0);
+    const world = this.world!;
+    world.update({ t, holdActive: playing && o?.kind === 'hold' });
+    if (this.captive) {
+      const cp = this.captive.root;
+      cp.rotation.y = lerpAngle(cp.rotation.y, yawTo(cp.position.x, cp.position.z, px, pz), Math.min(1, dt * 2));
+    }
+    // Camp: the extraction shuttle descends during the final hold.
+    const spot = world.shuttleSpot;
+    if (spot.airborne) {
+      const last = this.mission.objectives.length - 1;
+      const lastObjective = this.mission.objectives[last];
+      let y = 60;
+      if (this.objectiveIndex > last) y = 0;
+      else if (this.objectiveIndex === last && lastObjective?.kind === 'hold') y = (1 - this.objectiveState.progress / lastObjective.seconds) * 55;
+      const root = this.shuttle.root;
+      root.position.y += (y - root.position.y) * Math.min(1, dt * 2);
+      root.setEnabled(root.position.y < 58);
+    }
 
-    if (playing) this.fx.spores(px, pz);
+    if (playing) this.fx.ambience(world.ambient, px, pz);
+    for (const fire of world.fires) if (Math.hypot(fire.x - px, fire.z - pz) < 70) this.fx.flame(fire.x, fire.z, dt);
     this.fx.update(fdt, this.camera.camera, this.bolts);
+    this.music.update(dt, playing ? this.combatLevel(px, pz) : 0);
     this.updateHud(dt, px, pz);
     if (this.camera.locked) this.wasLocked = true;
+  }
+
+  /** Gamepad: overlay navigation outside of play; analog input is read by the play code. */
+  private pollGamepad(dt: number): void {
+    const pad = this.pad;
+    pad.poll();
+    if (pad.usedThisFrame) this.setPadActive(true);
+    if (this.state === 'play' || !this.overlay.visible) return;
+    this.navCooldown -= dt;
+    const stick = pad.move.y;
+    if (pad.justPressed('Down') || pad.justPressed('Right') || (stick < -0.6 && this.navCooldown <= 0)) {
+      this.overlay.moveFocus(1);
+      this.navCooldown = 0.25;
+    } else if (pad.justPressed('Up') || pad.justPressed('Left') || (stick > 0.6 && this.navCooldown <= 0)) {
+      this.overlay.moveFocus(-1);
+      this.navCooldown = 0.25;
+    }
+    if (Math.abs(stick) < 0.3) this.navCooldown = 0;
+    if (this.state === 'pause' && (pad.justPressed('Start') || pad.justPressed('B'))) this.resume();
+    else if (pad.justPressed('A') || pad.justPressed('Start')) this.overlay.activate();
+  }
+
+  private enemyUnderCrosshair(): boolean {
+    const origin = this.eye();
+    const f = this.camera.forward();
+    const dir = new Vector3(f.x, f.y, f.z);
+    for (const e of this.enemies) {
+      const p = e.transform.position;
+      if (Math.hypot(p.x - origin.x, p.z - origin.z) > 60) continue;
+      if (raySphere(origin, dir, { x: p.x, y: e.aimHeight, z: p.z }, e.hitRadius * 1.6) !== null) return true;
+    }
+    return false;
+  }
+
+  /** Target music intensity from what is going on around the player. */
+  private combatLevel(px: number, pz: number): number {
+    let awareNear = 0;
+    for (const e of this.enemies) if (e.aware && Math.hypot(e.transform.position.x - px, e.transform.position.z - pz) < 40) awareNear++;
+    return combatTarget({ awareNear, holdActive: this.currentObjective()?.kind === 'hold', recentDamage: this.damageFlash > 0 });
   }
 
   private updateHud(dt: number, px: number, pz: number): void {
@@ -1312,7 +1580,7 @@ export class KohorteGame {
 
     // World-space markers projected to the screen.
     const list: Array<{ x: number; y: number; z: number; color: string; label: string }> = [];
-    if (o && 'x' in o) list.push({ x: o.x, y: 2.6, z: o.z, color: '#ff5a2a', label: o.kind === 'hold' ? 'Halten' : 'Ziel' });
+    if (o && 'x' in o) list.push({ x: o.x, y: 2.6, z: o.z, color: '#ff5a2a', label: o.kind === 'hold' ? 'Halten' : o.kind === 'rescue' ? 'Nadel' : 'Ziel' });
     for (const s of this.squad) {
       if (s.health.down) {
         list.push({ x: s.transform.position.x, y: 1, z: s.transform.position.z, color: '#5ab8ff', label: `F · ${s.name} ${Math.round((s.health.revive / REVIVE_TIME_SQUAD) * 100)}%` });
@@ -1341,7 +1609,7 @@ export class KohorteGame {
 
     this.damageFlash -= dt;
     this.hitMarker -= dt;
-    this.hud.tick(dt, p.health.down ? 0.6 : Math.max(0, Math.min(0.45, this.damageFlash * 1.2)), this.hitMarker > 0, !this.camera.locked && !this.camera.freeLook);
+    this.hud.tick(dt, p.health.down ? 0.6 : Math.max(0, Math.min(0.45, this.damageFlash * 1.2)), this.hitMarker > 0, !this.camera.locked && !this.camera.freeLook && !this.padActive);
   }
 
   // ---------------------------------------------------------------- debug / tests
@@ -1351,6 +1619,13 @@ export class KohorteGame {
     const o = this.currentObjective();
     return {
       state: this.state,
+      missionIndex: this.missionIndex,
+      missionId: this.mission.id,
+      doorsOpen: this.doorsOpened,
+      colliders: this.boxes.length,
+      captive: this.captive !== null,
+      music: { theme: this.music.currentTheme, level: this.music.level, enabled: this.music.enabled },
+      gamepad: { connected: this.pad.connected, active: this.padActive },
       objectiveIndex: this.objectiveIndex,
       objective: o?.text ?? '',
       enemiesAlive: this.enemies.filter((e) => !e.dead).length,
@@ -1380,6 +1655,8 @@ export class KohorteGame {
     look(yaw: number, pitch: number): void;
     damagePlayer(amount: number): void;
     fire(on: boolean): void;
+    skipObjective(): void;
+    startMission(index: number): void;
   } | null {
     if (!this.options.debug) return null;
     return {
@@ -1400,17 +1677,21 @@ export class KohorteGame {
         this.camera.pitch = pitch;
       },
       damagePlayer: (amount) => this.hit(this.player, amount),
-      fire: (on) => (this.firing = on),
+      fire: (on) => (this.mouseFiring = on),
+      skipObjective: () => (this.forceObjective = true),
+      startMission: (index) => this.begin(index),
     };
   }
 
   dispose(): void {
     this.controller.abort();
     this.keyboard.dispose();
+    this.pad.dispose();
+    this.music.dispose();
     this.sfx.dispose();
     this.fx.dispose();
     this.renderQuality.dispose();
-    this.world.dispose();
+    this.world?.dispose();
     this.camera.dispose();
   }
 }

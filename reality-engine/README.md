@@ -3,7 +3,7 @@
 AI-native, web-first 3D game engine. Spiele laufen direkt in Chrome, Edge, Firefox und Safari – ohne Installation.
 
 **Stand:** Meilenstein 1 – Core Foundation (interaktive 3D-Testwelt im Browser) und erstes Spiel auf der Engine:
-**Kohorte Neun II – Verlorenes Signal** (Ego-Shooter mit Trupp-KI, Mission 1 portiert).
+**Kohorte Neun II – Verlorenes Signal** (Ego-Shooter mit Trupp-KI, alle drei Missionen, adaptive Musik, Controller-Steuerung).
 
 ## Schnellstart
 
@@ -37,7 +37,11 @@ Zusätzliche URL-Parameter: `stats=1` (Leistungsdaten sofort zeigen), `debug=1` 
 
 Steuerung: **WASD** bewegen · **Shift** sprinten · **Maus** zielen (Klick sperrt den Mauszeiger) · **Linksklick** feuern ·
 **Rechtsklick/G** Granate · **R** nachladen · **Q** Position halten/folgen · **E** Feuer auf Ziel · **F** Kamerad wiederbeleben ·
-**Pfeiltasten** umsehen · **P** Pause · **F3** Leistungsdaten · **F4** Grafikstufe.
+**Pfeiltasten** umsehen · **P** Pause · **M** Musik an/aus · **F3** Leistungsdaten · **F4** Grafikstufe.
+
+Controller (Standard-Belegung, z. B. Xbox/PlayStation): **linker Stick** bewegen (**L3** sprinten) · **rechter Stick** zielen ·
+**RT** feuern · **RB** Granate · **X** nachladen · **Y** halten/folgen · **LB** Feuer auf Ziel · **B** wiederbeleben ·
+**Start** Pause · im Menü **Steuerkreuz/Stick** wählen, **A** bestätigen. Vibration, wo der Browser sie unterstützt.
 
 ## Befehle
 
@@ -56,7 +60,7 @@ Steuerung: **WASD** bewegen · **Shift** sprinten · **Maus** zielen (Klick sper
 ```
 reality-engine/
 ├── apps/game-client/          Browser-Client, Testwelt (Meilenstein 1)
-├── apps/kohorte-neun/         Ego-Shooter „Kohorte Neun II“ auf der Engine (Mission 1)
+├── apps/kohorte-neun/         Ego-Shooter „Kohorte Neun II“ auf der Engine (Missionen 1–3)
 ├── packages/engine-core/      ECS, Loop, Events, Seeds, Diagnose, Qualitätslogik (renderer-frei)
 ├── packages/shared-game-logic/ Deterministische Spielregeln für Client und Server
 ├── packages/web-runtime/      Babylon.js: WebGPU/WebGL 2, Rendering, Kamera, Input, Qualität

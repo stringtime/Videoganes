@@ -66,6 +66,22 @@ export class Overlay {
     row.querySelector('button')?.focus();
   }
 
+  /** Gamepad / keyboard navigation: move focus between the panel's buttons. */
+  moveFocus(step: number): void {
+    const buttons = [...this.box.querySelectorAll('button')];
+    if (buttons.length === 0) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = current < 0 ? 0 : (current + step + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  }
+
+  /** Press the focused button (or the first one). */
+  activate(): void {
+    const buttons = [...this.box.querySelectorAll('button')];
+    const focused = buttons.find((b) => b === document.activeElement) ?? buttons[0];
+    focused?.click();
+  }
+
   hide(): void {
     this.root.hidden = true;
   }

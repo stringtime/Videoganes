@@ -103,7 +103,7 @@ test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
     await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play');
   });
 
-  test('mission flow: relay → clear the zone → shuttle → outro', async ({ page }, testInfo) => {
+  test('mission flow: relay → clear the zone → shuttle → briefing for mission 2', async ({ page }, testInfo) => {
     const errors = await openGame(page);
     await startMission(page);
     const debug = (fn: string, ...args: number[]): Promise<void> =>
@@ -130,6 +130,7 @@ test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
     await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'win', null, { timeout: 60_000 });
     await expect(page.locator('#ov')).toContainText('Ein Relais im Dreck');
     await expect(page.locator('#ov')).toContainText('Feinde ausgeschaltet: 14');
+    await expect(page.locator('#next-mission')).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -172,6 +173,179 @@ test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
     await page.waitForFunction(() => (window.__KOHORTE__?.snapshot()?.kills ?? 0) > 0, null, { timeout: 80_000 });
     const s = await snapshot(page);
     expect(s.enemiesAlive).toBeLessThan(14);
+    expect(errors).toEqual([]);
+  });
+});
+
+/** Complete the current objective through the debug hook and wait for the next one. */
+async function skip(page: Page): Promise<void> {
+  const before = (await snapshot(page)).objectiveIndex;
+  await page.evaluate(() => window.__KOHORTE__?.debug?.skipObjective());
+  await page.waitForFunction((i) => {
+    const s = window.__KOHORTE__?.snapshot();
+    return !!s && (s.objectiveIndex > i || s.state === 'win');
+  }, before, { timeout: 60_000 });
+}
+
+test.describe('Kohorte Neun II – campaign, music and controller', () => {
+  test('mission 2: bunker doors open after the holds, then the briefing for mission 3', async ({ page }, testInfo) => {
+    const errors = await openGame(page);
+    await page.locator('#mission-2').click();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play', null, { timeout: 60_000 });
+    let s = await snapshot(page);
+    expect(s.missionId).toBe('kessel-3');
+    expect(s.enemiesAlive).toBe(15);
+    expect(s.music.theme).toBe('metal');
+    await expect(page.locator('#mis')).toContainText('BUNKER KESSEL-3');
+    await frames(page, 10);
+    await shot(page, testInfo, 'bunker-start');
+
+    // Reach the door console, then complete the hold: the blast door is removed.
+    await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(610 / 20, 800 / 20));
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.objectiveIndex === 1);
+    const colliders = (await snapshot(page)).colliders;
+    await page.evaluate(() => window.__KOHORTE__?.debug?.look(Math.PI / 2, 0));
+    await frames(page, 90);
+    s = await snapshot(page);
+    expect(s.enemiesAlive).toBeGreaterThan(15);
+    await shot(page, testInfo, 'bunker-hold');
+    await skip(page);
+    s = await snapshot(page);
+    expect(s.doorsOpen).toBe(1);
+    expect(s.colliders).toBe(colliders - 1);
+    // The doorway is walkable now.
+    await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(35, 40));
+    await frames(page, 5);
+    expect(Math.abs((await snapshot(page)).player.x - 35)).toBeLessThan(0.6);
+    await frames(page, 10);
+    await shot(page, testInfo, 'bunker-door-open');
+
+    for (let i = 0; i < 4; i++) await skip(page);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'win', null, { timeout: 60_000 });
+    expect((await snapshot(page)).doorsOpen).toBe(2);
+    await expect(page.locator('#ov')).toContainText('Er lebt');
+    await page.locator('#next-mission').click();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.missionId === 'morrow' && window.__KOHORTE__?.snapshot()?.state === 'play', null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test('mission 3: free Nadel, hold the landing zone, reach the ending', async ({ page }, testInfo) => {
+    const errors = await openGame(page);
+    await page.locator('#mission-3').click();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play', null, { timeout: 60_000 });
+    let s = await snapshot(page);
+    expect(s.missionId).toBe('morrow');
+    expect(s.captive).toBe(true);
+    expect(s.squad.map((m) => m.name)).toEqual(['Kessel', 'Funke']);
+    await frames(page, 10);
+    await shot(page, testInfo, 'camp-start');
+
+    await skip(page); // reach the cell block
+    await skip(page); // hold: the cell door opens
+    expect((await snapshot(page)).doorsOpen).toBe(1);
+    await page.evaluate(() => {
+      window.__KOHORTE__?.debug?.teleport(105, 34);
+      window.__KOHORTE__?.debug?.look(Math.PI, -0.1);
+    });
+    await frames(page, 15);
+    await shot(page, testInfo, 'camp-cell');
+    await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(105, 27));
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.objectiveIndex === 3);
+    s = await snapshot(page);
+    expect(s.captive).toBe(false);
+    expect(s.squad.map((m) => m.name)).toEqual(['Kessel', 'Funke', 'Nadel']);
+    await expect(page.locator('#sqd')).toContainText('Nadel');
+
+    await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(250 / 20, 200 / 20));
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.objectiveIndex === 4);
+    await page.evaluate(() => window.__KOHORTE__?.debug?.look(Math.PI / 4, 0.25));
+    await frames(page, 240);
+    await shot(page, testInfo, 'camp-shuttle-descends');
+    await skip(page);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'win', null, { timeout: 60_000 });
+    await expect(page.locator('#ov')).toContainText('Protokoll Null');
+    expect((await snapshot(page)).music.theme).toBe('ending');
+    await expect(page.locator('#restart-campaign')).toBeVisible();
+    await shot(page, testInfo, 'ending');
+    expect(errors).toEqual([]);
+  });
+
+  test('music follows the mission and the M key mutes it', async ({ page }) => {
+    const errors = await openGame(page);
+    await startMission(page);
+    let s = await snapshot(page);
+    expect(s.music).toMatchObject({ theme: 'jungle', enabled: true });
+    // A fight raises the adaptive intensity.
+    await page.evaluate(() => window.__KOHORTE__?.debug?.teleport(34, 22));
+    await page.waitForFunction(() => (window.__KOHORTE__?.snapshot()?.music.level ?? 0) > 0.3, null, { timeout: 60_000 });
+    await page.keyboard.press('KeyM');
+    s = await snapshot(page);
+    expect(s.music.enabled).toBe(false);
+    await page.keyboard.press('KeyM');
+    expect((await snapshot(page)).music.enabled).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('controller: start, move, aim, fire and pause with a standard gamepad', async ({ page }) => {
+    // A scripted standard-mapping pad; the test changes window.__pad between frames.
+    await page.addInitScript(() => {
+      const pad = {
+        id: 'Test Pad (STANDARD GAMEPAD)',
+        index: 0,
+        connected: true,
+        mapping: 'standard',
+        timestamp: 0,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      };
+      (window as unknown as { __pad: typeof pad }).__pad = pad;
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    });
+    const errors = await openGame(page);
+    const press = async (button: number, on: boolean): Promise<void> =>
+      page.evaluate(([b, v]) => {
+        const pad = (window as unknown as { __pad: { buttons: Array<{ pressed: boolean; value: number }> } }).__pad;
+        pad.buttons[b as number] = { pressed: v as boolean, value: v ? 1 : 0 };
+      }, [button, on] as const);
+    const axes = (values: number[]): Promise<void> =>
+      page.evaluate((v) => {
+        (window as unknown as { __pad: { axes: number[] } }).__pad.axes = v;
+      }, values);
+
+    // A starts the focused "Einsatz starten" button.
+    await press(0, true);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play', null, { timeout: 60_000 });
+    await press(0, false);
+    expect((await snapshot(page)).gamepad).toEqual({ connected: true, active: true });
+
+    // Left stick forward walks (initial view faces +X).
+    const before = await snapshot(page);
+    await axes([0, -1, 0, 0]);
+    await page.waitForFunction((x) => (window.__KOHORTE__?.snapshot()?.player.x ?? 0) > x + 3, before.player.x, { timeout: 60_000 });
+    await axes([0, 0, 0, 0]);
+
+    // Right stick turns the camera.
+    const yaw = (await snapshot(page)).cameraYaw;
+    await axes([0, 0, 1, 0]);
+    await frames(page, 15);
+    await axes([0, 0, 0, 0]);
+    expect((await snapshot(page)).cameraYaw).toBeGreaterThan(yaw + 0.2);
+
+    // Right trigger fires.
+    await page.evaluate(() => {
+      (window as unknown as { __pad: { buttons: Array<{ pressed: boolean; value: number }> } }).__pad.buttons[7] = { pressed: true, value: 0.9 };
+    });
+    await page.waitForFunction(() => (window.__KOHORTE__?.snapshot()?.player.ammo ?? 30) <= 26, null, { timeout: 60_000 });
+    await press(7, false);
+
+    // Start pauses, Start again resumes.
+    await press(9, true);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'pause');
+    await press(9, false);
+    await frames(page, 3);
+    await press(9, true);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play');
+    await press(9, false);
     expect(errors).toEqual([]);
   });
 });

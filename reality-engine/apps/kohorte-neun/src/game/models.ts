@@ -1,5 +1,6 @@
 import {
   Color3,
+  Color4,
   Mesh,
   MeshBuilder,
   PBRMaterial,
@@ -170,6 +171,11 @@ export interface ModelInstance {
   root: TransformNode;
   pivots: Map<string, TransformNode>;
   meshes: AbstractMesh[];
+  /**
+   * Per-instance colour multiplier (only after `enableTint()` on the template);
+   * mutate it in place, e.g. for a hit flash. Null when tinting is off.
+   */
+  tint: Color4 | null;
   dispose(): void;
 }
 
@@ -186,6 +192,22 @@ export class ModelTemplate {
     root.position.set(0, -500, 0);
   }
 
+  private tinted = false;
+
+  /**
+   * Gives every spawned instance its own colour multiplier (an instanced
+   * vertex attribute, so instances still share one draw call). Call before spawning.
+   */
+  enableTint(): this {
+    if (this.tinted) return this;
+    this.tinted = true;
+    for (const mesh of this.meshes) {
+      mesh.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
+      mesh.instancedBuffers.color = new Color4(1, 1, 1, 1);
+    }
+    return this;
+  }
+
   spawn(name: string): ModelInstance {
     const sourceToClone = new Map<TransformNode, TransformNode>();
     const meshes: AbstractMesh[] = [];
@@ -198,13 +220,16 @@ export class ModelTemplate {
       }
     });
     if (!root) throw new Error(`Cannot instantiate ${this.root.name}`);
+    // All meshes of one instance share the same Color4, so one write tints the whole figure.
+    const tint = this.tinted ? new Color4(1, 1, 1, 1) : null;
+    if (tint) for (const mesh of meshes) mesh.instancedBuffers.color = tint;
     root.name = name;
     const pivots = new Map<string, TransformNode>();
     for (const [key, node] of this.pivots) {
       const clone = sourceToClone.get(node);
       if (clone) pivots.set(key, clone);
     }
-    return { root, pivots, meshes, dispose: () => root.dispose() };
+    return { root, pivots, meshes, tint, dispose: () => root.dispose() };
   }
 }
 

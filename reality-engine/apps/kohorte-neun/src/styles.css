@@ -56,11 +56,12 @@ body.play #render-canvas { cursor: none; }
 #ov h1 { font-size: clamp(28px, 4.4vw, 52px); line-height: 1.05; margin: 0 0 8px; }
 #ov .k { color: #ff8a5a; font-size: clamp(12px, 1.4vw, 16px); }
 #ov p { margin: 10px auto; font: 400 clamp(14px, 1.6vw, 17px)/1.55 system-ui, sans-serif; max-width: 56ch; }
-#ov .keys { font: 400 13px/1.6 system-ui, sans-serif; color: var(--muted); }
+#ov .keys { font: 400 13px/1.6 system-ui, sans-serif; color: var(--muted); white-space: pre-line; }
 #ov .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 button { font: 600 17px 'Chakra Petch', system-ui, sans-serif; background: var(--acc); color: #1a0d06; border: 0; border-radius: 6px; padding: 12px 26px; min-height: 44px; cursor: pointer; }
 button.ghost { background: transparent; color: var(--ink); border: 1px solid #56634e; font-size: 14px; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+body.pad button:focus { outline: 3px solid #fff; outline-offset: 3px; }
 
 .reality-perf-overlay { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; min-width: 230px; background: var(--panel); border-radius: 8px; padding: 8px 12px;
   font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; pointer-events: none; z-index: 4; }

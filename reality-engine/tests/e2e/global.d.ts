@@ -23,6 +23,13 @@ declare global {
       error: string | null;
       snapshot(): {
         state: 'menu' | 'play' | 'pause' | 'outro' | 'over' | 'win';
+        missionIndex: number;
+        missionId: string;
+        doorsOpen: number;
+        colliders: number;
+        captive: boolean;
+        music: { theme: string; level: number; enabled: boolean };
+        gamepad: { connected: boolean; active: boolean };
         objectiveIndex: number;
         objective: string;
         enemiesAlive: number;
@@ -46,6 +53,8 @@ declare global {
         look(yaw: number, pitch: number): void;
         damagePlayer(amount: number): void;
         fire(on: boolean): void;
+        skipObjective(): void;
+        startMission(index: number): void;
       } | null;
     };
   }

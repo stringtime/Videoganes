@@ -30,7 +30,7 @@ apps/kohorte-neun           Spiel: Ego-Shooter mit Trupp-KI (nutzt dieselben Pak
 |---|---|---|---|
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem, Kampfregeln (`HealthC`, `applyDamage`, Schild-/Heil-Regeneration, Wiederbeleben), Geometrie (Sichtlinie, Strahl vs. Box/Kugel) | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `GamepadInput` (Standard-Belegung, Totzonen, Vibration), `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1) | alle obigen |
 | `apps/kohorte-neun` | implementiert (Mission 1) | Ego-Shooter: Trupp- und Gegner-KI über `MoveIntent`, Projektile, Granaten, Missionsziele, HUD | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
@@ -143,6 +143,16 @@ Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
   Bäume, Farne, Felsen, Moos, Partikel und Geschosse sind Thin Instances (je Sorte ein Draw Call);
   alle Ruinenwände sind ein einziges Mesh.
 - Keine externen Assets: alle Texturen werden zur Laufzeit auf Canvas gezeichnet, Sounds per WebAudio synthetisiert.
+- **Missionen als Daten:** `data.ts` beschreibt Karte, Wände (Türen mit `door`-Id), Gegner und Ziele
+  (`reach`, `clear`, `hold` mit Wellen und optionalem `open`, `rescue`). `buildMissionWorld` baut daraus je Thema
+  (Dschungel, Bunker, Lager) Umgebung, Kollisionsboxen, Lichter und Deko; beim Missionswechsel werden Welt,
+  `RenderQuality` und die `StaticBoxC`-Entitäten neu erzeugt, geöffnete Türen entfernen ihre Kollider aus der ECS-Welt.
+- **Treffer-Aufblitzen:** Figuren-Vorlagen registrieren einen instanzierten Farbpuffer; jede Instanz hat ihre eigene
+  Farbe, die beim Treffer kurz hochgedreht wird – ohne zusätzliche Draw Calls.
+- **Adaptive Musik (`music.ts`):** prozedurale Flächen, Bass, Arpeggio und Schlagzeug je Thema; die Kampfintensität
+  (Gegner in der Nähe, Halteziele, Schaden) blendet Schichten ein. Noten werden auf der Audio-Uhr vorausgeplant.
+- **Eingabe:** Tastatur und Controller melden Tasten an dieselbe `ActionMap` (`KeyR`, `Pad:X`, …);
+  Sticks werden analog gelesen.
 
 ## 6. Geplante Architektur (noch nicht implementiert)
 

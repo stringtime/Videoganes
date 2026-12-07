@@ -326,13 +326,33 @@ export class Effects {
     scorch.setEnabled(true);
   }
 
-  /** Floating spores around the viewer. */
-  spores(cx: number, cz: number): void {
+  /** Theme ambience around the viewer: jungle spores, bunker dust or camp embers. */
+  ambience(kind: 'spore' | 'dust' | 'ember', cx: number, cz: number): void {
     const r = this.rng;
     for (let k = 0; k < 3; k++) {
-      const bright = r.chance(0.2);
-      this.ambient.emit(cx + r.range(-22, 22), r.range(0.3, 4), cz + r.range(-22, 22), r.range(-0.2, 0.2), r.range(-0.05, 0.15), r.range(-0.2, 0.2), r.range(3, 6), bright ? 0.09 : 0.05, bright ? SPORE_BRIGHT : SPORE, bright ? 1 : 0.5, 0, 0);
+      const x = cx + r.range(-22, 22);
+      const z = cz + r.range(-22, 22);
+      if (kind === 'spore') {
+        const bright = r.chance(0.2);
+        this.ambient.emit(x, r.range(0.3, 4), z, r.range(-0.2, 0.2), r.range(-0.05, 0.15), r.range(-0.2, 0.2), r.range(3, 6), bright ? 0.09 : 0.05, bright ? SPORE_BRIGHT : SPORE, bright ? 1 : 0.5, 0, 0);
+      } else if (kind === 'dust') {
+        this.ambient.emit(x, r.range(0.3, 4.6), z, r.range(-0.1, 0.1), r.range(-0.04, 0.04), r.range(-0.1, 0.1), r.range(4, 7), 0.035, DUST, 0.45, 0, 0);
+      } else if (r.chance(0.5)) {
+        this.ambient.emit(x, r.range(0.2, 2), z, r.range(0.2, 0.8), r.range(0.3, 0.8), r.range(-0.3, 0.3), r.range(2, 4), r.range(0.03, 0.06), EMBER, 1, -0.05, 0);
+      }
     }
+  }
+
+  /** Flames and sparks from a burning barrel; call every frame. */
+  flame(x: number, z: number, dt: number): void {
+    const r = this.rng;
+    const n = Math.min(4, Math.round(dt * 90));
+    for (let k = 0; k < n; k++) {
+      const c = r.chance(0.5) ? FLAME_HOT : FLAME;
+      this.sparks.emit(x + r.range(-0.22, 0.22), 1.05, z + r.range(-0.22, 0.22), r.range(-0.2, 0.2), r.range(1.2, 2.4), r.range(-0.2, 0.2), r.range(0.3, 0.6), r.range(0.22, 0.4), c, 0.8, -1, -0.5);
+    }
+    if (r.chance(dt * 6)) this.sparks.emit(x, 1.4, z, r.range(-0.5, 0.5), r.range(2, 4), r.range(-0.5, 0.5), r.range(1, 1.8), 0.05, EMBER, 1, -0.4, 0);
+    if (r.chance(dt * 3)) this.smokePool.emit(x, 1.8, z, r.range(-0.2, 0.2), r.range(0.8, 1.4), r.range(-0.2, 0.2), r.range(2, 3), 0.9, SMOKE_DARK, 0.35, -0.2, 1.2);
   }
 
   /**
@@ -394,3 +414,8 @@ export class Effects {
 
 const SPORE = Color3.FromHexString('#c8d8a0');
 const SPORE_BRIGHT = Color3.FromHexString('#e8ff7a');
+const DUST = Color3.FromHexString('#b8c4be');
+const EMBER = Color3.FromHexString('#ffa040');
+const FLAME = Color3.FromHexString('#ff6a1a');
+const FLAME_HOT = Color3.FromHexString('#ffd070');
+const SMOKE_DARK = Color3.FromHexString('#2a2420');
