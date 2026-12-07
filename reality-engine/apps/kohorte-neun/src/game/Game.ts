@@ -832,7 +832,8 @@ export class KohorteGame {
       }
     }
     this.fx.muzzle(ox, h0, oz, u.team === 'f' ? '#bfe8ff' : '#ffb070');
-    this.sfx.tone(u.team === 'f' ? (u.kind === 'nadel' ? 520 : 300) : 150, 0.07, 'square', 0.03, p.x, p.z);
+    const kind = u.kind === 'player' || u.kind === 'charger' ? 'trooper' : u.kind;
+    this.sfx.laser(kind, p.x, p.z);
   }
 
   private throwGrenade(team: Team, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
@@ -973,8 +974,7 @@ export class KohorteGame {
     this.muzzleFlash.scaling.setAll(this.rng.range(0.8, 1.3));
     this.recoil = 0.06;
     this.camera.kick(0.004, this.rng.range(-0.002, 0.002));
-    this.sfx.tone(320, 0.08, 'square', 0.04);
-    this.sfx.noise(0.05, 0.05);
+    this.sfx.laser('player');
     this.pad.vibrate(0.05, 0.25, 45);
   }
 

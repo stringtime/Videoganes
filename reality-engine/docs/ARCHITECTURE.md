@@ -149,8 +149,11 @@ Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
   `RenderQuality` und die `StaticBoxC`-Entitäten neu erzeugt, geöffnete Türen entfernen ihre Kollider aus der ECS-Welt.
 - **Treffer-Aufblitzen:** Figuren-Vorlagen registrieren einen instanzierten Farbpuffer; jede Instanz hat ihre eigene
   Farbe, die beim Treffer kurz hochgedreht wird – ohne zusätzliche Draw Calls.
-- **Adaptive Musik (`music.ts`):** prozedurale Flächen, Bass, Arpeggio und Schlagzeug je Thema; die Kampfintensität
-  (Gegner in der Nähe, Halteziele, Schaden) blendet Schichten ein. Noten werden auf der Audio-Uhr vorausgeplant.
+- **Adaptive Musik (`music.ts`):** jedes Level hat ein eigenes Arrangement – Dschungel mit Marimba, Flöte und
+  Handtrommeln, Bunker mit kaltem Puls-Bass, Glocken und Metallschlägen, Lager mit gezupften Arpeggios, Horn,
+  Marschtrommel und Pauke. Die Kampfintensität (Gegner in der Nähe, Halteziele, Schaden) blendet Schichten ein;
+  die Melodie ist ein Zufallsgang über die Tonleiter des Levels. Noten werden auf der Audio-Uhr vorausgeplant.
+- **Laser-Sounds (`audio.ts`):** jede Waffe hat ein eigenes Profil (Tonhöhen-Sweep, FM-Brummen, Filter, Schichten).
 - **Eingabe:** Tastatur und Controller melden Tasten an dieselbe `ActionMap` (`KeyR`, `Pad:X`, …);
   Sticks werden analog gelesen.
 

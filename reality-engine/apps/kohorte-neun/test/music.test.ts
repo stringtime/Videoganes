@@ -39,3 +39,24 @@ describe('musicMath', () => {
     expect(stepIntensity(0.5, 0.5, 1)).toBe(0.5);
   });
 });
+
+import { MELODY, melodyStep, scaleNote } from '../src/game/musicMath.js';
+
+describe('melody', () => {
+  it('walks inside the scale for any random input', () => {
+    for (const { scale } of Object.values(MELODY)) {
+      let i = 0;
+      for (let k = 0; k < 200; k++) {
+        i = melodyStep(i, scale.length, (k * 0.618) % 1);
+        expect(i).toBeGreaterThanOrEqual(0);
+        expect(i).toBeLessThan(scale.length);
+      }
+    }
+  });
+
+  it('maps scale degrees to MIDI notes', () => {
+    expect(scaleNote(62, [0, 3, 5], 0)).toBe(62);
+    expect(scaleNote(62, [0, 3, 5], 2)).toBe(67);
+    expect(scaleNote(62, [0, 3, 5], 3)).toBe(74);
+  });
+});

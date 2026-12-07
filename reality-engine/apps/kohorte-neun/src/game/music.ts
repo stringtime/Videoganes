@@ -1,4 +1,4 @@
-import { SCORES, chordNotes, noteFreq, stepIntensity, type MusicTheme } from './musicMath.js';
+import { MELODY, SCORES, chordNotes, melodyStep, noteFreq, scaleNote, stepIntensity, type MusicTheme } from './musicMath.js';
 
 const LOOKAHEAD = 0.25;
 
@@ -29,6 +29,9 @@ export class Music {
   private step = 0;
   private nextTime = 0;
   private enabledFlag = true;
+  /** Current degree of the lead melody's random walk, and steps until the next note may start. */
+  private melodyIndex = 3;
+  private leadBusy = 0;
 
   constructor(private readonly context: () => AudioContext | null) {}
 
@@ -113,40 +116,199 @@ export class Music {
     const notes = chordNotes(root, quality);
     const inBar = step % 16;
     const fight = score.combat ? this.intensity : 0;
+    this.leadBusy--;
 
+    // Harmony bed: pads and bass drone change every two bars.
     if (step % 32 === 0) {
       const length = stepDur * 32;
-      for (const n of notes) this.pad(noteFreq(n), t, length + 1.2, score.pad, score.cutoff + fight * 1600);
+      const padLevel = this.theme === 'metal' ? 0.6 : 1;
+      for (const n of notes) this.pad(noteFreq(n), t, length + 1.2, score.pad, score.cutoff + fight * 1600, padLevel);
       this.pad(noteFreq(notes[0] + 12), t, length + 1.2, 'triangle', score.cutoff * 2, 0.5);
       this.bass(noteFreq(root - 12), t, length);
     }
 
-    // Sparse bell motif when calm (menu, exploring).
-    if (fight < 0.3 && inBar % 4 === 0 && Math.random() < (this.theme === 'menu' || this.theme === 'ending' ? 0.22 : 0.1)) {
-      const n = notes[Math.floor(Math.random() * 3)]! + 24;
-      this.bell(noteFreq(n), t, 0.03 * (1 - fight));
+    switch (this.theme) {
+      case 'jungle':
+        this.jungle(step, inBar, t, stepDur, notes, fight);
+        break;
+      case 'metal':
+        this.bunker(step, inBar, t, stepDur, notes, root, fight);
+        break;
+      case 'camp':
+        this.camp(step, inBar, t, stepDur, notes, root, fight);
+        break;
+      default:
+        // Menu and ending: sparse bells over the pads.
+        if (inBar % 4 === 0 && Math.random() < 0.22) this.lead('bell', t, stepDur, 0.03);
     }
+  }
 
-    // Pulse bass and arpeggio grow in with the fight.
-    if (fight > 0.2) {
-      const amount = Math.min(1, (fight - 0.2) / 0.6);
-      if (step % 2 === 0) {
-        const pattern = [0, 1, 2, 1, 2, 0, 1, 2];
-        const n = notes[pattern[(step / 2) % pattern.length]!]! + 12;
-        this.pluck(noteFreq(n), t, stepDur * 1.6, 0.022 * amount, this.theme === 'metal' ? 'square' : 'triangle');
+  /** Jungle: marimba patterns, a breathy flute, hand drums and shakers when it gets hot. */
+  private jungle(step: number, inBar: number, t: number, stepDur: number, notes: readonly number[], fight: number): void {
+    const arp = fight > 0.35 ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 10];
+    if (arp.includes(inBar)) {
+      const n = notes[(step >> 1) % 3]! + 12 + (inBar > 8 ? 12 : 0);
+      this.marimba(noteFreq(n), t, 0.03 + fight * 0.02);
+    }
+    if (fight < 0.6 && inBar % 4 === 0 && this.leadBusy <= 0 && Math.random() < 0.5) this.lead('flute', t, stepDur, 0.022 * (1 - fight));
+    if (step % 2 === 1) this.shaker(t, 0.006 + fight * 0.02);
+    if (fight > 0.3) {
+      const amount = Math.min(1, (fight - 0.3) / 0.5);
+      if (inBar === 0 || inBar === 8) this.kick(t, 0.26 * amount);
+      const congas: Record<number, number> = { 3: 220, 6: 180, 7: 180, 11: 240, 14: 200, 15: 160 };
+      const pitch = congas[inBar];
+      if (pitch) this.tom(t, pitch, 0.13 * amount);
+    }
+  }
+
+  /** Bunker: cold pulse bass, glassy bells, metallic hits; four-on-the-floor in a fight. */
+  private bunker(step: number, inBar: number, t: number, stepDur: number, notes: readonly number[], root: number, fight: number): void {
+    const pulse = fight > 0.4 ? 1 : 2;
+    if (step % pulse === 0) {
+      const octave = inBar % 8 === 6 ? 0 : -12;
+      this.pluck(noteFreq(root + octave), t, stepDur * 1.8, 0.035 + fight * 0.025, 'square', 260 + fight * 500);
+    }
+    if (fight < 0.6 && inBar % 8 === 0 && this.leadBusy <= 0 && Math.random() < 0.4) this.lead('bell', t, stepDur, 0.022);
+    if (inBar === 14 && Math.random() < 0.35 + fight * 0.4) this.clang(t, 0.05 + fight * 0.04);
+    if (fight > 0.35) {
+      const amount = Math.min(1, (fight - 0.35) / 0.45);
+      if (inBar % 4 === 0) this.kick(t, 0.3 * amount);
+      if (inBar === 4 || inBar === 12) this.clap(t, 0.11 * amount);
+      if (step % 2 === 1) this.hat(t, 0.03 * amount);
+      if (inBar === 6) this.clang(t, 0.05 * amount);
+      // Rising arpeggio on top in the heat of the fight.
+      if (fight > 0.6 && step % 2 === 0) {
+        const n = notes[(step >> 1) % 3]! + 24;
+        this.pluck(noteFreq(n), t, stepDur * 1.2, 0.014 * amount, 'square', 2400);
       }
-      if (inBar % 4 === 2) this.pluck(noteFreq(root - 12), t, stepDur * 2, 0.05 * amount, 'sawtooth', 380);
     }
+  }
 
-    // Drums when it really kicks off.
-    if (fight > 0.45) {
-      const amount = Math.min(1, (fight - 0.45) / 0.4);
-      if (inBar === 0 || inBar === 8 || (inBar === 10 && this.theme !== 'jungle')) this.kick(t, 0.32 * amount);
-      if (inBar === 4 || inBar === 12) this.snare(t, 0.12 * amount);
-      if (fight > 0.65 && step % 2 === 1) this.hat(t, 0.035 * amount);
-      // Jungle: hand drums instead of a straight backbeat.
-      if (this.theme === 'jungle' && (inBar === 6 || inBar === 7 || inBar === 14)) this.tom(t, 160 + inBar * 6, 0.12 * amount);
+  /** Camp at dusk: slow plucked arpeggios, a lonely horn, march snare and timpani in a fight. */
+  private camp(step: number, inBar: number, t: number, stepDur: number, notes: readonly number[], root: number, fight: number): void {
+    const every = fight > 0.35 ? 2 : 4;
+    if (inBar % every === 0) {
+      const order = [0, 1, 2, 1, 2, 0, 1, 2];
+      const n = notes[order[(inBar / every) % order.length]!]! + 12;
+      this.pluck(noteFreq(n), t, stepDur * 5, 0.03, 'triangle', 1300);
     }
+    if (fight < 0.55 && (inBar === 0 || inBar === 8) && this.leadBusy <= 0 && Math.random() < 0.55) this.lead('horn', t, stepDur, 0.03 * (1 - fight * 0.6));
+    if (step % 32 === 0 || (fight > 0.4 && inBar === 8)) this.timpani(t, noteFreq(root - 12), 0.2 + fight * 0.15);
+    if (fight > 0.35) {
+      const amount = Math.min(1, (fight - 0.35) / 0.45);
+      const march: Record<number, number> = { 0: 1, 4: 1, 6: 0.4, 7: 0.5, 8: 1, 12: 1, 14: 0.4, 15: 0.6 };
+      const accent = march[inBar];
+      if (accent) this.snare(t, 0.1 * amount * accent);
+      if (inBar === 0 || inBar === 10) this.kick(t, 0.24 * amount);
+    }
+  }
+
+  /** Lead voice: the next note of the theme's melody random walk. */
+  private lead(instrument: 'flute' | 'horn' | 'bell', t: number, stepDur: number, volume: number): void {
+    const { root, scale } = MELODY[this.theme];
+    this.melodyIndex = melodyStep(this.melodyIndex, scale.length, Math.random());
+    const freq = noteFreq(scaleNote(root, scale, this.melodyIndex));
+    const steps = instrument === 'horn' ? 8 : instrument === 'flute' ? 2 + Math.floor(Math.random() * 3) * 2 : 4;
+    this.leadBusy = steps;
+    const length = stepDur * steps;
+    if (instrument === 'bell') this.bell(freq, t, volume);
+    else if (instrument === 'flute') this.flute(freq, t, length, volume);
+    else this.horn(freq, t, length, volume);
+  }
+
+  private flute(freq: number, t: number, length: number, volume: number): void {
+    const ctx = this.ctx!;
+    const osc = this.voice('sine', freq, t);
+    const vibrato = ctx.createOscillator();
+    vibrato.frequency.value = 5.2;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, t);
+    depth.gain.linearRampToValueAtTime(freq * 0.012, t + Math.min(0.4, length));
+    vibrato.connect(depth).connect(osc.frequency);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.07);
+    gain.gain.setValueAtTime(volume, t + length * 0.7);
+    gain.gain.linearRampToValueAtTime(0, t + length + 0.15);
+    osc.connect(gain);
+    gain.connect(this.bus);
+    gain.connect(this.reverb);
+    // Breath noise at the attack.
+    this.noiseHit(t, volume * 0.6, 0.12, 'bandpass', freq * 2, 2);
+    for (const node of [osc, vibrato]) {
+      node.start(t);
+      node.stop(t + length + 0.2);
+    }
+  }
+
+  private horn(freq: number, t: number, length: number, volume: number): void {
+    const ctx = this.ctx!;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(400, t);
+    filter.frequency.linearRampToValueAtTime(1400, t + 0.35);
+    filter.frequency.linearRampToValueAtTime(800, t + length);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.3);
+    gain.gain.setValueAtTime(volume, t + length * 0.75);
+    gain.gain.linearRampToValueAtTime(0, t + length + 0.4);
+    filter.connect(gain);
+    gain.connect(this.bus);
+    gain.connect(this.reverb);
+    for (const cents of [-5, 5]) {
+      const osc = this.voice('sawtooth', freq, t);
+      osc.detune.value = cents;
+      osc.connect(filter);
+      osc.start(t);
+      osc.stop(t + length + 0.45);
+    }
+  }
+
+  private marimba(freq: number, t: number, volume: number): void {
+    const ctx = this.ctx!;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    gain.connect(this.bus);
+    gain.connect(this.reverb);
+    for (const [ratio, level] of [[1, 1], [4, 0.25]] as const) {
+      const osc = this.voice('sine', freq * ratio, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(level, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (ratio > 1 ? 0.08 : 0.45));
+      osc.connect(g).connect(gain);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    }
+  }
+
+  private timpani(t: number, freq: number, volume: number): void {
+    const ctx = this.ctx!;
+    const osc = this.voice('sine', freq * 1.5, t);
+    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.15);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    osc.connect(gain);
+    gain.connect(this.bus);
+    gain.connect(this.reverb);
+    osc.start(t);
+    osc.stop(t + 1.7);
+    this.noiseHit(t, volume * 0.25, 0.08, 'lowpass', 600, 1);
+  }
+
+  private clang(t: number, volume: number): void {
+    this.noiseHit(t, volume, 0.7, 'bandpass', 900 + Math.random() * 700, 18);
+    this.noiseHit(t, volume * 0.7, 0.5, 'bandpass', 2700 + Math.random() * 600, 24);
+  }
+
+  private clap(t: number, volume: number): void {
+    for (let k = 0; k < 3; k++) this.noiseHit(t + k * 0.012, volume, 0.12, 'bandpass', 1300, 1.2, k === 2);
+  }
+
+  private shaker(t: number, volume: number): void {
+    this.noiseHit(t, volume, 0.06, 'highpass', 5500, 0.8, false);
   }
 
   private voice(type: OscillatorType, freq: number, t: number): OscillatorNode {

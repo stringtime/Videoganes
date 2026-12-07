@@ -63,3 +63,32 @@ export function stepIntensity(current: number, target: number, dt: number, rise 
   if (target > current) return Math.min(target, current + rise * dt);
   return Math.max(target, current - fall * dt);
 }
+
+/**
+ * Melody scale per theme (semitones above `root`), used by the lead voice:
+ * jungle D minor pentatonic (flute), bunker E phrygian (cold bells),
+ * camp A aeolian (horn at dusk), menu / ending C minor pentatonic.
+ */
+export const MELODY: Readonly<Record<MusicTheme, { root: number; scale: readonly number[] }>> = {
+  menu: { root: 72, scale: [0, 3, 5, 7, 10, 12, 15] },
+  jungle: { root: 62, scale: [0, 3, 5, 7, 10, 12, 15, 17] },
+  metal: { root: 76, scale: [0, 1, 3, 5, 7, 8, 10, 12] },
+  camp: { root: 57, scale: [0, 2, 3, 5, 7, 8, 10, 12] },
+  ending: { root: 69, scale: [0, 2, 5, 7, 9, 12] },
+};
+
+/** Random walk over a scale: mostly steps, sometimes a leap, always inside the scale. */
+export function melodyStep(index: number, length: number, random: number): number {
+  const moves = [-2, -1, -1, 0, 1, 1, 2, 3];
+  const move = moves[Math.floor(random * moves.length) % moves.length]!;
+  let next = index + move;
+  if (next < 0) next = -next;
+  if (next > length - 1) next = 2 * (length - 1) - next;
+  return Math.max(0, Math.min(length - 1, next));
+}
+
+/** MIDI note of scale degree `index` (wraps into higher octaves). */
+export function scaleNote(root: number, scale: readonly number[], index: number): number {
+  const octave = Math.floor(index / scale.length);
+  return root + 12 * octave + scale[index % scale.length]!;
+}
