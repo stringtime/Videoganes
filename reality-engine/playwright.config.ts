@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Browser smoke tests for the game client.
+ * Browser smoke tests for the game client and the Kohorte Neun app.
  *
  * Runs against the production build (`pnpm build` first) served by `vite preview`.
  * Headless Chromium renders through SwiftShader (software WebGL 2), so these
@@ -11,9 +11,19 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined;
 
-/** E2E_TARGET=dev runs the suite against the Vite dev server (unbundled workspace sources). */
+/** E2E_TARGET=dev runs the suite against the Vite dev servers (unbundled workspace sources). */
 const target = process.env.E2E_TARGET === 'dev' ? 'dev' : 'preview';
 const port = target === 'dev' ? 5173 : 4173;
+const kohortePort = target === 'dev' ? 5174 : 4174;
+
+const chromium = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 1280, height: 720 },
+  launchOptions: {
+    ...(executablePath ? { executablePath } : {}),
+    args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  },
+};
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -25,27 +35,33 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
-    baseURL: `http://localhost:${port}`,
     trace: 'off',
     viewport: { width: 1280, height: 720 },
   },
   projects: [
     {
       name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 720 },
-        launchOptions: {
-          ...(executablePath ? { executablePath } : {}),
-          args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-        },
-      },
+      testMatch: 'test-world.spec.ts',
+      use: { ...chromium, baseURL: `http://localhost:${port}` },
+    },
+    {
+      name: 'kohorte-neun',
+      testMatch: 'kohorte-neun.spec.ts',
+      use: { ...chromium, baseURL: `http://localhost:${kohortePort}` },
     },
   ],
-  webServer: {
-    command: `pnpm --filter @reality/game-client ${target}`,
-    url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: `pnpm --filter @reality/game-client ${target}`,
+      url: `http://localhost:${port}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+    {
+      command: `pnpm --filter @reality/kohorte-neun ${target}`,
+      url: `http://localhost:${kohortePort}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 });

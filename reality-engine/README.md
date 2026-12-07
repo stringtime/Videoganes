@@ -2,7 +2,8 @@
 
 AI-native, web-first 3D game engine. Spiele laufen direkt in Chrome, Edge, Firefox und Safari – ohne Installation.
 
-**Stand:** Meilenstein 1 – Core Foundation (interaktive 3D-Testwelt im Browser).
+**Stand:** Meilenstein 1 – Core Foundation (interaktive 3D-Testwelt im Browser) und erstes Spiel auf der Engine:
+**Kohorte Neun II – Verlorenes Signal** (Ego-Shooter mit Trupp-KI, Mission 1 portiert).
 
 ## Schnellstart
 
@@ -26,15 +27,28 @@ URL-Parameter:
 Steuerung: **WASD/Pfeiltasten** bewegen · **Shift** rennen · **Leertaste** springen · **Maus ziehen** Kamera ·
 **Mausrad** Zoom · **F3** Diagnose · **Q** Qualitätsstufe wechseln.
 
+### Kohorte Neun II (`apps/kohorte-neun`)
+
+```bash
+pnpm dev:kohorte    # http://localhost:5174
+```
+
+Zusätzliche URL-Parameter: `stats=1` (Leistungsdaten sofort zeigen), `debug=1` (Test-Hooks auf `window.__KOHORTE__.debug`).
+
+Steuerung: **WASD** bewegen · **Shift** sprinten · **Maus** zielen (Klick sperrt den Mauszeiger) · **Linksklick** feuern ·
+**Rechtsklick/G** Granate · **R** nachladen · **Q** Position halten/folgen · **E** Feuer auf Ziel · **F** Kamerad wiederbeleben ·
+**Pfeiltasten** umsehen · **P** Pause · **F3** Leistungsdaten · **F4** Grafikstufe.
+
 ## Befehle
 
 | Befehl | Zweck |
 |---|---|
-| `pnpm dev` | Entwicklungsserver mit Hot Reload |
+| `pnpm dev` | Entwicklungsserver mit Hot Reload (Testwelt) |
+| `pnpm dev:kohorte` | Entwicklungsserver für Kohorte Neun II |
 | `pnpm typecheck` | Strikte TypeScript-Prüfung aller Pakete und Tests |
 | `pnpm test` | Unit-Tests (Vitest, Node) |
-| `pnpm build` | Produktions-Build nach `apps/game-client/dist` |
-| `pnpm test:e2e` | Browser-Tests (Playwright/Chromium) gegen den Produktions-Build – vorher `pnpm build` |
+| `pnpm build` | Produktions-Build nach `apps/*/dist` |
+| `pnpm test:e2e` | Browser-Tests (Playwright/Chromium) für beide Apps gegen den Produktions-Build – vorher `pnpm build` |
 | `pnpm check` | typecheck + test + build |
 
 ## Struktur
@@ -42,6 +56,7 @@ Steuerung: **WASD/Pfeiltasten** bewegen · **Shift** rennen · **Leertaste** spr
 ```
 reality-engine/
 ├── apps/game-client/          Browser-Client, Testwelt (Meilenstein 1)
+├── apps/kohorte-neun/         Ego-Shooter „Kohorte Neun II“ auf der Engine (Mission 1)
 ├── packages/engine-core/      ECS, Loop, Events, Seeds, Diagnose, Qualitätslogik (renderer-frei)
 ├── packages/shared-game-logic/ Deterministische Spielregeln für Client und Server
 ├── packages/web-runtime/      Babylon.js: WebGPU/WebGL 2, Rendering, Kamera, Input, Qualität

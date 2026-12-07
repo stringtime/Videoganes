@@ -40,6 +40,25 @@ importers:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)
 
+  apps/kohorte-neun:
+    dependencies:
+      '@babylonjs/core':
+        specifier: ^9.38.1
+        version: 9.38.1
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../../packages/engine-core
+      '@reality/shared-game-logic':
+        specifier: workspace:*
+        version: link:../../packages/shared-game-logic
+      '@reality/web-runtime':
+        specifier: workspace:*
+        version: link:../../packages/web-runtime
+    devDependencies:
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@22.20.7)
+
   packages/engine-core: {}
 
   packages/shared-game-logic:

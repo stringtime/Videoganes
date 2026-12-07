@@ -1,0 +1,29 @@
+import { isQualityTier, type QualityTier } from '@reality/engine-core';
+import { isBackendPreference, type BackendPreference } from '@reality/web-runtime';
+
+export interface KohorteConfig {
+  backend: BackendPreference;
+  quality: QualityTier | 'auto';
+  seed: string;
+  showStats: boolean;
+  /** Exposes test hooks (kill all, teleport) on window.__KOHORTE__.debug. */
+  debug: boolean;
+}
+
+/**
+ * URL parameters: ?renderer=auto|webgpu|webgl2 ?quality=auto|low|medium|high|ultra
+ * ?seed=<text> ?stats=1 ?debug=1. Unknown values fall back to defaults.
+ */
+export function readConfig(search: string): KohorteConfig {
+  const params = new URLSearchParams(search);
+  const renderer = params.get('renderer');
+  const quality = params.get('quality');
+  const seed = params.get('seed');
+  return {
+    backend: isBackendPreference(renderer) ? renderer : 'auto',
+    quality: quality === 'auto' || isQualityTier(quality) ? quality : 'auto',
+    seed: seed && seed.length <= 64 ? seed : 'veyra',
+    showStats: params.get('stats') === '1',
+    debug: params.get('debug') === '1',
+  };
+}

@@ -1,4 +1,4 @@
-// Mirror of the debug API the game client exposes on window (apps/game-client/src/main.ts).
+// Mirror of the debug APIs the apps expose on window (apps/game-client/src/main.ts, apps/kohorte-neun/src/main.ts).
 export {};
 
 declare global {
@@ -16,6 +16,36 @@ declare global {
         entities: number;
         player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
         cameraYaw: number;
+      } | null;
+    };
+    __KOHORTE__?: {
+      ready: boolean;
+      error: string | null;
+      snapshot(): {
+        state: 'menu' | 'play' | 'pause' | 'outro' | 'over' | 'win';
+        objectiveIndex: number;
+        objective: string;
+        enemiesAlive: number;
+        kills: number;
+        player: { x: number; z: number; hp: number; shield: number; down: boolean; ammo: number; grenades: number };
+        squad: Array<{ name: string; x: number; z: number; down: boolean; hp: number }>;
+        bolts: number;
+        particles: number;
+        pointerLocked: boolean;
+        freeLook: boolean;
+        cameraYaw: number;
+        backend: string;
+        tier: string | null;
+        frames: number;
+        fps: number;
+        activeMeshes: number;
+      } | null;
+      debug: {
+        killAll(): void;
+        teleport(x: number, z: number): void;
+        look(yaw: number, pitch: number): void;
+        damagePlayer(amount: number): void;
+        fire(on: boolean): void;
       } | null;
     };
   }

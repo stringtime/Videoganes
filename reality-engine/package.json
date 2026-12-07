@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @reality/game-client dev",
+    "dev:kohorte": "pnpm --filter @reality/kohorte-neun dev",
     "build": "pnpm -r --filter \"./packages/**\" --filter \"./apps/**\" run build",
     "preview": "pnpm --filter @reality/game-client preview",
     "typecheck": "pnpm -r run typecheck && tsc -p tests/tsconfig.json",

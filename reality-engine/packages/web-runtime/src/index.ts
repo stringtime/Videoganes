@@ -17,6 +17,8 @@ export {
 export { arcAlphaToYaw, yawToArcAlpha } from './cameraMath.js';
 export { KeyboardInput } from './KeyboardInput.js';
 export { ThirdPersonCamera, type ThirdPersonCameraOptions } from './ThirdPersonCamera.js';
+export { FirstPersonCamera, type FirstPersonCameraOptions } from './FirstPersonCamera.js';
+export { MAX_PITCH, applyLookDelta, clampPitch, lookDirection, wrapAngle } from './firstPersonMath.js';
 export { RenderNodeC, createRenderSyncSystem } from './RenderSync.js';
 export { DaylightEnvironment, type DaylightOptions } from './DaylightEnvironment.js';
 export { RenderQuality } from './RenderQuality.js';

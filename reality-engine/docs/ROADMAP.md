@@ -13,6 +13,11 @@ Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser get
 | Erste interaktive 3D-Szene: Spielfigur, Third-Person-Kamera, PBR, Schatten | ✅ |
 | Build- und Testsystem (`pnpm check`, `pnpm test:e2e`) | ✅ |
 
+| Erstes Spiel auf der Engine: Kohorte Neun II, Mission 1 (Ego-Kamera, Kampfregeln, Trupp-KI) | ✅ (im Browser getestet) |
+
+**Kohorte Neun II – nächste Schritte:** Mission 2 (Bunker, Türen, Halteziel mit Wellen) und Mission 3 (Lager, Rettung);
+Treffer-Aufblitzen der Gegner; Touch-Steuerung.
+
 **Offen vor Abschluss von Phase 1:** WebGPU-Pfad auf echter Hardware (Chrome/Edge) prüfen; Firefox- und Safari-Test;
 Touch-Steuerung für Mobilgeräte; Bundle-Größe von Babylon reduzieren (gezielte Imports statt Barrel).
 

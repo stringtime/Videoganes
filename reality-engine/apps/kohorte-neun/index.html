@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Kohorte Neun II – Reality Engine</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <canvas id="render-canvas" aria-label="3D-Spielfeld" tabindex="0"></canvas>
+
+    <div id="hud" hidden>
+      <div class="visor"></div>
+      <div class="pan tl"><div class="lab" id="mis"></div><div class="big" id="otx"></div><div class="pb" id="opw"><i id="opb"></i></div></div>
+      <div id="cmp"><svg id="carr" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-9 7 7 0 3-7 7z" fill="#ff5a2a" stroke="#1a0d06" stroke-width="1" /></svg><div id="cdist"></div></div>
+      <div class="pan tr"><div class="lab">Truppbefehl</div><div class="big" id="ord"></div></div>
+      <div class="pan bl">
+        <div class="lab">Wrack · KN-01</div>
+        <div class="bars"><i id="bsh"></i><i id="bhp"></i></div>
+        <div class="big"><span id="amm"></span> <span id="gre"></span></div>
+      </div>
+      <div class="br" id="sqd"></div>
+      <div id="mks"></div>
+      <div id="xh"></div><div id="hm"></div><div id="msg"></div>
+      <div id="hint">Klicke ins Bild, um die Maus zu sperren</div>
+      <div id="dmg"></div>
+    </div>
+
+    <div id="ov" hidden>
+      <div class="box" id="ov-box"></div>
+    </div>
+
+    <div id="loading" role="status">
+      <div class="spinner" aria-hidden="true"></div>
+      <div>Kohorte Neun startet die Reality Engine…</div>
+    </div>
+
+    <div id="fatal" role="alert" hidden>
+      <h1>Die Engine konnte nicht starten</h1>
+      <p id="fatal-message"></p>
+      <p class="hint">Benötigt wird ein aktueller Browser mit WebGPU oder WebGL 2 (Chrome, Edge, Firefox, Safari).</p>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

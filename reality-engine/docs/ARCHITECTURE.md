@@ -17,6 +17,7 @@ Stand: Meilenstein 1 (Core Foundation). Dieses Dokument trennt strikt zwischen *
 
 ```
 apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-API
+apps/kohorte-neun           Spiel: Ego-Shooter mit Trupp-KI (nutzt dieselben Pakete)
    │
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
@@ -28,9 +29,10 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | Paket | Status | Inhalt | Darf importieren |
 |---|---|---|---|
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
-| `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem, Kampfregeln (`HealthC`, `applyDamage`, Schild-/Heil-Regeneration, Wiederbeleben), Geometrie (Sichtlinie, Strahl vs. Box/Kugel) | engine-core |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1) | alle obigen |
+| `apps/kohorte-neun` | implementiert (Mission 1) | Ego-Shooter: Trupp- und Gegner-KI über `MoveIntent`, Projektile, Granaten, Missionsziele, HUD | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
@@ -124,6 +126,23 @@ auch auf QWERTZ/AZERTY) auf benannte Aktionen ab. Der Spieler-Input wird im Fixe
 und hängt weder von Babylon noch vom DOM ab. Damit sind die Voraussetzungen für Client-Prediction +
 Server-Reconciliation in Phase 4 bereits erfüllt. Die einfache Kreis-vs-AABB-Kollision ist ein Prototyp
 und wird in der Physik-Phase durch Rapier ersetzt.
+
+Kampfregeln und Geometrie (`combat.ts`, `geometry.ts`) sind ebenso renderer-frei: Schaden, Regeneration,
+Wiederbeleben, Sichtlinien und Trefferstrahlen laufen später unverändert auf dem Server.
+
+## 5a. Erstes Spiel: Kohorte Neun II (`apps/kohorte-neun`)
+
+Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
+
+- **Simulation im Fixed-Step:** Spieler, Trupp-KI und Gegner-KI setzen nur `MoveIntent`s; bewegt werden alle
+  Figuren vom gemeinsamen `character-movement`-System. Danach Projektile, Granaten, Regeln (Regeneration, Ziele).
+- **Darstellung pro Frame:** `RenderSync` interpoliert die Figuren, `FirstPersonCamera` folgt der interpolierten
+  Spielerposition, Effekte und HUD werden aktualisiert.
+- **Draw-Call-Sparen:** Figuren werden aus Primitiven gebaut und pro beweglichem Teil zu einem Mesh mit
+  Vertex-Farben verschmolzen (`ModelBuilder`), danach per `instantiateHierarchy` als GPU-Instanzen gespawnt.
+  Bäume, Farne, Felsen, Moos, Partikel und Geschosse sind Thin Instances (je Sorte ein Draw Call);
+  alle Ruinenwände sind ein einziges Mesh.
+- Keine externen Assets: alle Texturen werden zur Laufzeit auf Canvas gezeichnet, Sounds per WebAudio synthetisiert.
 
 ## 6. Geplante Architektur (noch nicht implementiert)
 
