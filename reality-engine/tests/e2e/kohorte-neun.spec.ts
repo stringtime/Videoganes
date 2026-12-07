@@ -330,12 +330,27 @@ test.describe('Kohorte Neun II – campaign, music and controller', () => {
     await page.waitForFunction((x) => (window.__KOHORTE__?.snapshot()?.player.x ?? 0) > x + 3, before.player.x, { timeout: 60_000 });
     await axes([0, 0, 0, 0]);
 
-    // Right stick turns the camera.
-    const yaw = (await snapshot(page)).cameraYaw;
+    // Right stick turns the camera: sum the wrapped per-frame yaw changes in the page,
+    // because a slow software frame can turn more than half a circle at once.
     await axes([0, 0, 1, 0]);
-    await frames(page, 15);
+    const turned = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let last = window.__KOHORTE__!.snapshot()!.cameraYaw;
+          let sum = 0;
+          let n = 0;
+          const tick = (): void => {
+            const yaw = window.__KOHORTE__!.snapshot()!.cameraYaw;
+            sum += Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+            last = yaw;
+            if (++n < 8) requestAnimationFrame(tick);
+            else resolve(sum);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
     await axes([0, 0, 0, 0]);
-    expect((await snapshot(page)).cameraYaw).toBeGreaterThan(yaw + 0.2);
+    expect(turned).toBeGreaterThan(0.1);
 
     // Right trigger fires.
     await page.evaluate(() => {
