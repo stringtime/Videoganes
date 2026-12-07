@@ -1,0 +1,119 @@
+import { QUALITY_TIERS } from '@reality/engine-core';
+import { BrowserRuntime, PerformanceOverlay } from '@reality/web-runtime';
+import { readClientConfig } from './config.js';
+import { createTestWorld, type TestWorld } from './scene/TestWorld.js';
+
+/** Read-only state exposed for automated browser tests and debugging. */
+export interface RealityDebugApi {
+  ready: boolean;
+  error: string | null;
+  snapshot(): {
+    backend: string;
+    adapter: string;
+    tier: string | null;
+    frames: number;
+    tick: number;
+    fps: number;
+    entities: number;
+    player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
+    cameraYaw: number;
+  } | null;
+}
+
+declare global {
+  interface Window {
+    __REALITY__?: RealityDebugApi;
+  }
+}
+
+const debugApi: RealityDebugApi = { ready: false, error: null, snapshot: () => null };
+window.__REALITY__ = debugApi;
+
+function showFatal(error: unknown): void {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  debugApi.error = message;
+  console.error('[reality] fatal', error);
+  document.getElementById('loading')?.setAttribute('hidden', '');
+  const fatal = document.getElementById('fatal');
+  const text = document.getElementById('fatal-message');
+  if (text) text.textContent = message;
+  fatal?.removeAttribute('hidden');
+}
+
+async function boot(): Promise<void> {
+  const canvas = document.getElementById('render-canvas');
+  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas #render-canvas not found');
+  const config = readClientConfig(window.location.search);
+
+  const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality });
+  const world: TestWorld = createTestWorld(runtime, config.seed);
+  if (config.quality !== 'auto') runtime.setQuality(config.quality);
+
+  const overlay = new PerformanceOverlay(document.body);
+  overlay.visible = config.showStats;
+  runtime.events.on('frame:rendered', () => {
+    if (!overlay.visible) return;
+    const p = world.playerTransform().position;
+    overlay.update(performance.now(), {
+      Backend: runtime.backend.kind.toUpperCase(),
+      Qualität: `${runtime.quality.tier}${runtime.quality.enabled ? ' (auto)' : ''}`,
+      FPS: runtime.frameStats.fps().toFixed(0),
+      'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,
+      'Aktive Meshes': String(runtime.scene.getActiveMeshes().length),
+      'Sim-Tick': String(runtime.core.clock.tick),
+      Position: `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`,
+    });
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'F3') {
+      event.preventDefault();
+      overlay.visible = !overlay.visible;
+    } else if (event.code === 'KeyQ' && !event.repeat) {
+      const index = QUALITY_TIERS.indexOf(runtime.quality.tier);
+      runtime.setQuality(QUALITY_TIERS[(index + 1) % QUALITY_TIERS.length]!);
+    }
+  });
+
+  debugApi.snapshot = () => {
+    const t = world.playerTransform();
+    return {
+      backend: runtime.backend.kind,
+      adapter: runtime.backend.adapter,
+      tier: runtime.quality.tier,
+      frames: runtime.renderedFrames,
+      tick: runtime.core.clock.tick,
+      fps: runtime.frameStats.fps(),
+      entities: runtime.core.world.entityCount,
+      player: { ...t.position, yaw: t.yaw, grounded: world.playerBody().grounded },
+      cameraYaw: world.camera.yaw,
+    };
+  };
+
+  console.info(
+    `[reality] backend=${runtime.backend.kind} (${runtime.backend.reason}) adapter="${runtime.backend.adapter}" ` +
+      `tier=${runtime.quality.tier} seed="${config.seed}" colliders=${world.staticColliders}`,
+  );
+
+  await runtime.scene.whenReadyAsync();
+  runtime.start();
+  runtime.events.once('frame:rendered', () => {
+    document.getElementById('loading')?.setAttribute('hidden', '');
+    debugApi.ready = true;
+    canvas.focus();
+  });
+
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      overlay.dispose();
+      world.dispose();
+      runtime.dispose();
+    });
+  }
+}
+
+// Errors before the first rendered frame mean the engine could not start.
+window.addEventListener('error', (event) => {
+  if (!debugApi.ready) showFatal(event.error ?? event.message);
+});
+boot().catch(showFatal);

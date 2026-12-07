@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>REALITY ENGINE – Test World</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <canvas id="render-canvas" aria-label="3D-Spielwelt" tabindex="0"></canvas>
+
+    <div id="hud">
+      <div class="brand">REALITY ENGINE <span>Milestone 1 · Test World</span></div>
+      <div class="help" id="help">
+        <b>WASD / Pfeiltasten</b> bewegen · <b>Shift</b> rennen · <b>Leertaste</b> springen ·
+        <b>Maus ziehen</b> Kamera · <b>Mausrad</b> Zoom · <b>F3</b> Diagnose · <b>Q</b> Qualität
+      </div>
+    </div>
+
+    <div id="loading" role="status">
+      <div class="spinner" aria-hidden="true"></div>
+      <div>REALITY ENGINE startet…</div>
+    </div>
+
+    <div id="fatal" role="alert" hidden>
+      <h1>Die Engine konnte nicht starten</h1>
+      <p id="fatal-message"></p>
+      <p class="hint">Benötigt wird ein aktueller Browser mit WebGPU oder WebGL 2 (Chrome, Edge, Firefox, Safari).</p>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

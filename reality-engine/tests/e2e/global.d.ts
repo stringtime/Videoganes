@@ -1,0 +1,22 @@
+// Mirror of the debug API the game client exposes on window (apps/game-client/src/main.ts).
+export {};
+
+declare global {
+  interface Window {
+    __REALITY__?: {
+      ready: boolean;
+      error: string | null;
+      snapshot(): {
+        backend: string;
+        adapter: string;
+        tier: string | null;
+        frames: number;
+        tick: number;
+        fps: number;
+        entities: number;
+        player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
+        cameraYaw: number;
+      } | null;
+    };
+  }
+}

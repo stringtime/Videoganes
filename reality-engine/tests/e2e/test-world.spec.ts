@@ -1,0 +1,144 @@
+import { expect, test, type Page } from '@playwright/test';
+
+type Snapshot = {
+  backend: string;
+  adapter: string;
+  tier: string | null;
+  frames: number;
+  tick: number;
+  fps: number;
+  entities: number;
+  player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
+  cameraYaw: number;
+};
+
+const snapshot = (page: Page): Promise<Snapshot> =>
+  page.evaluate(() => {
+    const s = window.__REALITY__?.snapshot();
+    if (!s) throw new Error('debug snapshot unavailable');
+    return s;
+  });
+
+/** Open the client and wait until the first frame was rendered. Collects console errors. */
+async function openWorld(page: Page, query: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
+  });
+  await page.goto(`/${query}`);
+  await page.waitForFunction(() => window.__REALITY__?.ready === true || window.__REALITY__?.error, null, {
+    timeout: 60_000,
+  });
+  const fatal = await page.evaluate(() => window.__REALITY__?.error ?? null);
+  expect(fatal, 'engine reported a fatal error').toBeNull();
+  await expect(page.locator('#loading')).toBeHidden();
+  return errors;
+}
+
+/** Hold a key for a number of simulation ticks (robust against slow software rendering). */
+async function holdKeyForTicks(page: Page, keys: string[], ticks: number): Promise<void> {
+  const start = (await snapshot(page)).tick;
+  for (const key of keys) await page.keyboard.down(key);
+  await page.waitForFunction((t) => (window.__REALITY__?.snapshot()?.tick ?? 0) >= t, start + ticks, {
+    timeout: 60_000,
+  });
+  for (const key of [...keys].reverse()) await page.keyboard.up(key);
+}
+
+test.describe('Milestone 1 – test world', () => {
+  test('boots with WebGL 2, renders frames and shows diagnostics', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=medium');
+    const first = await snapshot(page);
+    expect(first.backend).toBe('webgl2');
+    expect(first.tier).toBe('medium');
+    // 1 player + 10 pillars + 2 gate posts + 12 spheres + crates
+    expect(first.entities).toBeGreaterThan(30);
+
+    await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
+    await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');
+
+    const canvas = page.locator('#render-canvas');
+    const box = await canvas.boundingBox();
+    expect(box?.width).toBe(1280);
+    expect(box?.height).toBe(720);
+
+    await page.screenshot({ path: testInfo.outputPath('boot.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('player walks forward, turns, jumps and lands', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    await page.locator('#render-canvas').focus();
+    const start = await snapshot(page);
+    expect(start.player).toMatchObject({ x: 0, y: 0, z: 0, grounded: true });
+
+    // Camera looks along +Z at start, so W moves the player to +Z.
+    await holdKeyForTicks(page, ['KeyW'], 60); // 1 simulated second
+    const walked = await snapshot(page);
+    expect(walked.player.z).toBeGreaterThan(3);
+    expect(Math.abs(walked.player.x)).toBeLessThan(0.05);
+
+    // D strafes right (+X) and turns the character toward +X.
+    await holdKeyForTicks(page, ['KeyD'], 60);
+    const strafed = await snapshot(page);
+    expect(strafed.player.x).toBeGreaterThan(walked.player.x + 2);
+    expect(strafed.player.yaw).toBeCloseTo(Math.PI / 2, 1);
+
+    // Jump: leaves the ground, then lands again.
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.y ?? 0) > 0.3);
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
+    expect((await snapshot(page)).player.y).toBe(0);
+
+    await page.screenshot({ path: testInfo.outputPath('after-movement.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('static colliders block the player', async ({ page }) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=0');
+    await page.locator('#render-canvas').focus();
+    // A pillar of the stone circle stands at (0, 14) with half-size 0.6; player radius is 0.4.
+    await holdKeyForTicks(page, ['ShiftLeft', 'KeyW'], 240);
+    const s = await snapshot(page);
+    expect(s.player.z).toBeGreaterThan(12.5);
+    expect(s.player.z).toBeLessThanOrEqual(14 - 0.6 - 0.4 + 1e-6);
+    expect(errors).toEqual([]);
+  });
+
+  test('quality tiers can be switched at runtime', async ({ page }) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low');
+    for (const expected of ['medium', 'high', 'ultra', 'low']) {
+      const before = (await snapshot(page)).frames;
+      await page.keyboard.press('KeyQ');
+      await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 3, before);
+      expect((await snapshot(page)).tier).toBe(expected);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('high quality: orbit camera with the mouse to the PBR showcase', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=high');
+    const before = await snapshot(page);
+    await page.screenshot({ path: testInfo.outputPath('high-front.png') });
+
+    // Drag horizontally to orbit the camera around the player.
+    await page.mouse.move(640, 400);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) await page.mouse.move(640 + i * 24, 400 + i * 2);
+    await page.mouse.up();
+    await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 5, before.frames);
+
+    const after = await snapshot(page);
+    expect(Math.abs(after.cameraYaw - before.cameraYaw)).toBeGreaterThan(0.5);
+    await page.screenshot({ path: testInfo.outputPath('high-orbit.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('auto backend selection falls back gracefully', async ({ page }) => {
+    const errors = await openWorld(page, '?renderer=auto&quality=low');
+    const s = await snapshot(page);
+    expect(['webgpu', 'webgl2']).toContain(s.backend);
+    expect(errors).toEqual([]);
+  });
+});

@@ -1,0 +1,23 @@
+{
+  "name": "@reality/web-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser runtime: Babylon.js render backend (WebGPU / WebGL 2), quality management, input, diagnostics.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@reality/engine-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@babylonjs/core": "^9.38.1"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "^9.38.1"
+  }
+}
