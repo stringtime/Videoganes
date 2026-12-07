@@ -373,7 +373,8 @@ export class KohorteGame {
       { signal },
     );
     // Mouse use hides the controller focus ring again.
-    window.addEventListener('mousemove', () => this.setPadActive(false), { signal });
+    // (Browsers also fire synthetic moves when the page changes under a resting pointer: ignore those.)
+    window.addEventListener('mousemove', (e) => (e.movementX || e.movementY) && this.setPadActive(false), { signal });
     const onPointerDown = (event: MouseEvent): void => {
       if (this.state !== 'play') return;
       if (event.target !== canvas && !this.camera.locked) return;

@@ -127,13 +127,13 @@ const ATMOSPHERE: Record<Theme, DaylightOptions & { sunColor: string; ambientGro
   // Indoors: the "sun" is the overhead lighting, fog is dust in the stale air.
   metal: {
     zenithColor: '#0c0f0e', horizonColor: '#1a201d', groundColor: '#0c0f0e',
-    sunDirection: new Vector3(-0.2, -1, -0.3), sunIntensity: 1.5, ambientIntensity: 1.05, fogDensity: 0.03,
+    sunDirection: new Vector3(-0.2, -1, -0.3), sunIntensity: 2.4, ambientIntensity: 1.6, fogDensity: 0.022,
     sunColor: '#d8ece4', ambientGround: '#2a302c',
   },
   // Dusk: low orange sun from the west, long shadows.
   camp: {
-    zenithColor: '#2c2c4a', horizonColor: '#e8875a', groundColor: '#3a2418',
-    sunDirection: new Vector3(0.9, -0.22, -0.2), sunIntensity: 3, ambientIntensity: 0.6, fogDensity: 0.016,
+    zenithColor: '#2c2c4a', horizonColor: '#b8684a', groundColor: '#3a2418',
+    sunDirection: new Vector3(0.9, -0.22, -0.2), sunIntensity: 3, ambientIntensity: 0.6, fogDensity: 0.008,
     sunColor: '#ffb46a', ambientGround: '#2e1c14',
   },
 };
