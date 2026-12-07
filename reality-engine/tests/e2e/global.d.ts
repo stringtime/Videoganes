@@ -30,6 +30,7 @@ declare global {
         captive: boolean;
         music: { theme: string; level: number; enabled: boolean };
         gamepad: { connected: boolean; active: boolean };
+        effects: { ssao: boolean; sunShafts: boolean; filmic: boolean };
         objectiveIndex: number;
         objective: string;
         enemiesAlive: number;

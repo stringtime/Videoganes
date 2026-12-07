@@ -1,11 +1,20 @@
 import {
   CascadedShadowGenerator,
+  Color3,
   DefaultRenderingPipeline,
   ImageProcessingConfiguration,
+  Mesh,
+  MeshBuilder,
+  SSAO2RenderingPipeline,
+  StandardMaterial,
+  Texture,
+  Vector3,
+  VolumetricLightScatteringPostProcess,
   type AbstractEngine,
   type AbstractMesh,
   type Camera,
   type DirectionalLight,
+  type Observer,
   type Scene,
 } from '@babylonjs/core';
 import type { QualityTier } from '@reality/engine-core';
@@ -14,18 +23,27 @@ import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './Q
 /**
  * Applies a QualityProfile to the Babylon scene: resolution, post-processing
  * pipeline (HDR, ACES tonemapping, bloom, MSAA/FXAA), cascaded shadows and
- * view distance. Shadow casters are tracked here so the shadow generator can
- * be rebuilt when its resolution changes.
+ * view distance, plus the optional extras of higher tiers: SSAO, a filmic
+ * finish and volumetric sun shafts. Shadow casters are tracked here so the
+ * shadow generator can be rebuilt when its resolution changes.
  */
 export class RenderQuality {
   readonly pipeline: DefaultRenderingPipeline;
   private shadowGenerator: CascadedShadowGenerator | null = null;
   private readonly casters = new Set<AbstractMesh>();
   private current: QualityProfile | null = null;
+  private ssao: SSAO2RenderingPipeline | null = null;
+  private shaftsRequest: { direction: Vector3; color: Color3 } | null = null;
+  private shafts: {
+    post: VolumetricLightScatteringPostProcess;
+    observer: Observer<Scene>;
+    ratio: number;
+    samples: number;
+  } | null = null;
 
   constructor(
     private readonly engine: AbstractEngine,
-    scene: Scene,
+    private readonly scene: Scene,
     private readonly camera: Camera,
     private readonly sun: DirectionalLight,
   ) {
@@ -70,12 +88,115 @@ export class RenderQuality {
     this.pipeline.samples = profile.msaaSamples;
     this.pipeline.fxaaEnabled = profile.fxaa;
     this.pipeline.bloomEnabled = profile.bloom;
+    this.applyFilmic(profile.filmic);
 
     this.camera.maxZ = profile.viewDistance;
 
     const shadowsChanged =
       !previous || JSON.stringify(previous.shadows) !== JSON.stringify(profile.shadows);
     if (shadowsChanged) this.rebuildShadows(profile);
+    this.applyAmbientOcclusion(profile);
+    this.applySunShafts(profile);
+  }
+
+  /**
+   * Volumetric light shafts from a sun disc placed far along `-direction`
+   * (the direction the light travels). Occluders such as tree crowns cut the
+   * light into beams. Shown on tiers whose profile enables sun shafts.
+   */
+  enableSunShafts(direction: Vector3, color = '#fff0cc'): void {
+    this.shaftsRequest = { direction: direction.normalizeToNew(), color: Color3.FromHexString(color) };
+    this.disposeShafts();
+    if (this.current) this.applySunShafts(this.current);
+  }
+
+  private applyFilmic(on: boolean): void {
+    const p = this.pipeline;
+    p.grainEnabled = on;
+    p.chromaticAberrationEnabled = on;
+    p.sharpenEnabled = on;
+    if (!on) return;
+    p.grain.intensity = 5;
+    p.grain.animated = true;
+    p.chromaticAberration.aberrationAmount = 8;
+    p.chromaticAberration.radialIntensity = 1.2;
+    p.sharpen.edgeAmount = 0.15;
+    p.sharpen.colorAmount = 1;
+  }
+
+  private applyAmbientOcclusion(profile: QualityProfile): void {
+    const ao = profile.ambientOcclusion;
+    if (!ao.enabled) {
+      this.ssao?.dispose(true);
+      this.ssao = null;
+      return;
+    }
+    if (this.ssao && this.ssao.samples === ao.samples && this.aoRatio === ao.ratio) return;
+    this.ssao?.dispose(true);
+    const ssao = new SSAO2RenderingPipeline('reality-ssao', this.scene, { ssaoRatio: ao.ratio, blurRatio: 1 }, [this.camera], true);
+    ssao.radius = 1.4;
+    ssao.totalStrength = 1.1;
+    ssao.base = 0.12;
+    ssao.samples = ao.samples;
+    ssao.maxZ = 80;
+    ssao.minZAspect = 0.4;
+    ssao.expensiveBlur = true;
+    this.ssao = ssao;
+    this.aoRatio = ao.ratio;
+  }
+
+  private aoRatio = 0;
+
+  private applySunShafts(profile: QualityProfile): void {
+    const want = this.shaftsRequest && profile.sunShafts.enabled ? profile.sunShafts : null;
+    if (!want || !this.shaftsRequest) {
+      this.disposeShafts();
+      return;
+    }
+    if (this.shafts && this.shafts.ratio === want.ratio && this.shafts.samples === want.samples) return;
+    this.disposeShafts();
+    const { direction, color } = this.shaftsRequest;
+    // A round, unlit sun disc that always faces the camera.
+    const disc = MeshBuilder.CreateDisc('reality-sun', { radius: 0.5, tessellation: 48 }, this.scene);
+    disc.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    const discMaterial = new StandardMaterial('reality-sun', this.scene);
+    discMaterial.disableLighting = true;
+    discMaterial.backFaceCulling = false;
+    disc.material = discMaterial;
+    const post = new VolumetricLightScatteringPostProcess(
+      // Full-resolution output; only the light/occlusion pass runs at the reduced ratio.
+      'reality-sun-shafts', { postProcessRatio: 1, passRatio: want.ratio }, this.camera, disc, want.samples, Texture.BILINEAR_SAMPLINGMODE, this.engine, false, this.scene,
+    );
+    post.exposure = 0.16;
+    post.decay = 0.965;
+    post.weight = 0.6;
+    post.density = 0.92;
+    const sun = post.mesh;
+    sun.isPickable = false;
+    discMaterial.emissiveColor = color;
+    discMaterial.diffuseColor = color;
+    discMaterial.fogEnabled = false;
+    // Keep the sun disc in the sky, ahead of the far plane, wherever the camera goes.
+    const observer = this.scene.onBeforeRenderObservable.add(() => {
+      const distance = Math.min(this.camera.maxZ * 0.8, 170);
+      const eye = this.camera.globalPosition;
+      sun.position.set(eye.x - direction.x * distance, eye.y - direction.y * distance, eye.z - direction.z * distance);
+      sun.scaling.setAll(distance * 0.1);
+    });
+    this.shafts = { post, observer, ratio: want.ratio, samples: want.samples };
+  }
+
+  private disposeShafts(): void {
+    if (!this.shafts) return;
+    this.scene.onBeforeRenderObservable.remove(this.shafts.observer);
+    this.shafts.post.mesh.dispose(false, true);
+    this.shafts.post.dispose(this.camera);
+    this.shafts = null;
+  }
+
+  /** Which optional effects are running (for diagnostics and tests). */
+  get effects(): { ssao: boolean; sunShafts: boolean; filmic: boolean } {
+    return { ssao: this.ssao !== null, sunShafts: this.shafts !== null, filmic: this.pipeline.grainEnabled };
   }
 
   private rebuildShadows(profile: QualityProfile): void {
@@ -99,6 +220,9 @@ export class RenderQuality {
   }
 
   dispose(): void {
+    this.disposeShafts();
+    this.ssao?.dispose(true);
+    this.ssao = null;
     this.shadowGenerator?.dispose();
     this.pipeline.dispose();
   }

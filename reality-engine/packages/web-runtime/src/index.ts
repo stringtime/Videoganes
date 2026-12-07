@@ -26,3 +26,5 @@ export { PerformanceOverlay } from './PerformanceOverlay.js';
 export { BrowserRuntime, type BrowserRuntimeOptions, type RuntimeEvents } from './BrowserRuntime.js';
 export { GamepadInput } from './GamepadInput.js';
 export { PAD_BUTTONS, lookCurve, padControl, radialDeadzone, triggerPressed, type PadButton, type Stick } from './gamepadMath.js';
+export { createNormalMap } from './ProceduralTextures.js';
+export { heightToNormal } from './normalMap.js';

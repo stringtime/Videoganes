@@ -1,6 +1,7 @@
 import {
   Color3,
   Constants,
+  DynamicTexture,
   Matrix,
   Mesh,
   MeshBuilder,
@@ -17,7 +18,7 @@ import {
 } from '@babylonjs/core';
 import { Random, vec3 } from '@reality/engine-core';
 import type { StaticBox } from '@reality/shared-game-logic';
-import { DaylightEnvironment, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
+import { DaylightEnvironment, createNormalMap, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
 import type { MissionDef, Theme, WallDef } from './data.js';
 import {
   barkTexture,
@@ -165,10 +166,26 @@ class WorldBuilder {
     return mesh;
   }
 
-  pbr(name: string, color: string | Texture, roughness = 0.9, metallic = 0): PBRMaterial {
+  private readonly normalMaps = new Map<Texture, Texture>();
+
+  /**
+   * PBR material; a canvas texture also gets a derived normal map, so its
+   * painted cracks, planks and plates catch the light as real relief.
+   */
+  pbr(name: string, color: string | Texture, roughness = 0.9, metallic = 0, relief = 2): PBRMaterial {
     const m = new PBRMaterial(name, this.scene);
     if (typeof color === 'string') m.albedoColor = linear(color);
-    else m.albedoTexture = color;
+    else {
+      m.albedoTexture = color;
+      if (color instanceof DynamicTexture && relief > 0) {
+        let normal = this.normalMaps.get(color);
+        if (!normal) {
+          normal = createNormalMap(this.scene, color, relief);
+          this.normalMaps.set(color, normal);
+        }
+        m.bumpTexture = normal;
+      }
+    }
     m.roughness = roughness;
     m.metallic = metallic;
     return m;

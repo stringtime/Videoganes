@@ -11,8 +11,8 @@ const NAMES = [
   'ArcRotateCamera', 'CascadedShadowGenerator', 'Color3', 'Color4', 'Constants', 'DefaultRenderingPipeline',
   'DirectionalLight', 'DynamicTexture', 'Engine', 'HemisphericLight', 'ImageProcessingConfiguration', 'Matrix',
   'Mesh', 'MeshBuilder', 'PBRMaterial', 'PointLight', 'Quaternion', 'ReflectionProbe', 'RenderTargetTexture',
-  'Scene', 'StandardMaterial', 'Texture', 'TransformNode', 'UniversalCamera', 'Vector3', 'Vector4',
-  'VertexBuffer', 'VertexData', 'Viewport', 'WebGPUEngine',
+  'Scene', 'SSAO2RenderingPipeline', 'StandardMaterial', 'Texture', 'TransformNode', 'UniversalCamera', 'Vector3',
+  'Vector4', 'VertexBuffer', 'VertexData', 'Viewport', 'VolumetricLightScatteringPostProcess', 'WebGPUEngine',
 ] as const;
 const missing = NAMES.filter((name) => BABYLON[name] === undefined);
 if (missing.length > 0) throw new Error(`Babylon.js vom CDN unvollständig: ${missing.join(', ')}`);
@@ -22,6 +22,6 @@ export const {
   ArcRotateCamera, CascadedShadowGenerator, Color3, Color4, Constants, DefaultRenderingPipeline,
   DirectionalLight, DynamicTexture, Engine, HemisphericLight, ImageProcessingConfiguration, Matrix,
   Mesh, MeshBuilder, PBRMaterial, PointLight, Quaternion, ReflectionProbe, RenderTargetTexture,
-  Scene, StandardMaterial, Texture, TransformNode, UniversalCamera, Vector3, Vector4,
-  VertexBuffer, VertexData, Viewport, WebGPUEngine,
+  Scene, SSAO2RenderingPipeline, StandardMaterial, Texture, TransformNode, UniversalCamera, Vector3,
+  Vector4, VertexBuffer, VertexData, Viewport, VolumetricLightScatteringPostProcess, WebGPUEngine,
 } = B;

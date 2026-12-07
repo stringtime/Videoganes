@@ -9,13 +9,17 @@ const snapshot = (page: Page): Promise<Snapshot> =>
     return s;
   });
 
-async function openGame(page: Page): Promise<string[]> {
+/**
+ * Functional tests run on the "low" tier: software rendering in headless Chromium
+ * is slow and the extra effects add nothing there. The boot test covers "medium".
+ */
+async function openGame(page: Page, quality: 'low' | 'medium' = 'low'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console: ${msg.text()}`);
   });
-  await page.goto('/?renderer=webgl2&quality=medium&debug=1');
+  await page.goto(`/?renderer=webgl2&quality=${quality}&debug=1`);
   await page.waitForFunction(() => window.__KOHORTE__?.ready === true || window.__KOHORTE__?.error, null, { timeout: 60_000 });
   expect(await page.evaluate(() => window.__KOHORTE__?.error ?? null), 'engine reported a fatal error').toBeNull();
   await expect(page.locator('#loading')).toBeHidden();
@@ -43,10 +47,12 @@ async function frames(page: Page, n: number): Promise<void> {
 
 test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
   test('boots into the briefing with squad, enemies and WebGL 2', async ({ page }, testInfo) => {
-    const errors = await openGame(page);
+    const errors = await openGame(page, 'medium');
     const s = await snapshot(page);
     expect(s.backend).toBe('webgl2');
     expect(s.tier).toBe('medium');
+    // Medium tier: filmic finish and sun shafts on, SSAO reserved for high / ultra.
+    expect(s.effects).toEqual({ ssao: false, sunShafts: true, filmic: true });
     expect(s.state).toBe('menu');
     expect(s.enemiesAlive).toBe(14);
     expect(s.squad.map((m) => m.name)).toEqual(['Kessel', 'Funke']);

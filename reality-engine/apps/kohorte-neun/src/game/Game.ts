@@ -195,6 +195,7 @@ export interface GameSnapshot {
   captive: boolean;
   music: { theme: string; level: number; enabled: boolean };
   gamepad: { connected: boolean; active: boolean };
+  effects: { ssao: boolean; sunShafts: boolean; filmic: boolean };
   objectiveIndex: number;
   objective: string;
   enemiesAlive: number;
@@ -443,13 +444,15 @@ export class KohorteGame {
     this.renderQuality = q;
     const pipeline = q.pipeline;
     const dark = this.mission.theme === 'metal';
-    pipeline.bloomThreshold = dark ? 0.7 : 0.82;
+    pipeline.bloomThreshold = dark ? 0.8 : 0.82;
     pipeline.bloomWeight = dark ? 0.6 : 0.45;
     pipeline.imageProcessing.contrast = 1.15;
     pipeline.imageProcessing.exposure = dark ? 1.15 : 1.0;
     pipeline.imageProcessing.vignetteEnabled = true;
     pipeline.imageProcessing.vignetteWeight = 2.2;
     pipeline.imageProcessing.vignetteColor.set(0.05, 0.02, 0, 0);
+    // Sun shafts through the canopy (jungle) and the dusty dusk light (camp); none indoors.
+    if (this.mission.theme !== 'metal') q.enableSunShafts(world.environment.sun.direction, this.mission.theme === 'camp' ? '#ffb070' : '#fff0c8');
     runtime.setQualityApplier((tier) => q.apply(tier));
 
     this.boxes = world.boxes;
@@ -1412,15 +1415,17 @@ export class KohorteGame {
     const fdt = playing ? dt : 0;
     const a = this.actions;
     this.pollGamepad(dt);
+    // Rate-based look input uses a capped step, so a hitch never spins the view around.
+    const lookDt = Math.min(dt, 0.05);
     if (playing && !this.player.health.down) {
       const turn = a.axis('lookLeft', 'lookRight');
       const tilt = a.axis('lookDown', 'lookUp');
-      if (turn || tilt) this.camera.look((turn * 2.2 * dt) / this.camera.sensitivity, (-tilt * 1.5 * dt) / this.camera.sensitivity);
+      if (turn || tilt) this.camera.look((turn * 2.2 * lookDt) / this.camera.sensitivity, (-tilt * 1.5 * lookDt) / this.camera.sensitivity);
       const look = this.pad.look;
       if (look.x || look.y) {
         // Slightly slower turning while the crosshair is on an enemy (gentle aim assist).
         const slow = this.enemyUnderCrosshair() ? 0.5 : 1;
-        this.camera.look((lookCurve(look.x) * 3.2 * slow * dt) / this.camera.sensitivity, (-lookCurve(look.y) * 2.2 * slow * dt) / this.camera.sensitivity);
+        this.camera.look((lookCurve(look.x) * 3.2 * slow * lookDt) / this.camera.sensitivity, (-lookCurve(look.y) * 2.2 * slow * lookDt) / this.camera.sensitivity);
       }
     }
 
@@ -1627,6 +1632,7 @@ export class KohorteGame {
       captive: this.captive !== null,
       music: { theme: this.music.currentTheme, level: this.music.level, enabled: this.music.enabled },
       gamepad: { connected: this.pad.connected, active: this.padActive },
+      effects: this.renderQuality.effects,
       objectiveIndex: this.objectiveIndex,
       objective: o?.text ?? '',
       enemiesAlive: this.enemies.filter((e) => !e.dead).length,

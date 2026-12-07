@@ -12,6 +12,12 @@ export interface QualityProfile {
   msaaSamples: number;
   fxaa: boolean;
   bloom: boolean;
+  /** Screen-space ambient occlusion (soft contact shadows); ratio = buffer scale. */
+  ambientOcclusion: { enabled: boolean; ratio: number; samples: number };
+  /** Filmic finish: subtle grain, sharpening and lens chromatic aberration. */
+  filmic: boolean;
+  /** Volumetric sun shafts (only where a scene asks for them). */
+  sunShafts: { enabled: boolean; ratio: number; samples: number };
   /** Camera far plane / view distance in meters. */
   viewDistance: number;
 }
@@ -25,6 +31,9 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     msaaSamples: 1,
     fxaa: true,
     bloom: false,
+    ambientOcclusion: { enabled: false, ratio: 0.5, samples: 8 },
+    filmic: false,
+    sunShafts: { enabled: false, ratio: 0.25, samples: 40 },
     viewDistance: 150,
   },
   medium: {
@@ -34,7 +43,10 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     shadows: { enabled: true, mapSize: 1024, cascades: 2, distance: 60, pcf: true },
     msaaSamples: 1,
     fxaa: true,
-    bloom: false,
+    bloom: true,
+    ambientOcclusion: { enabled: false, ratio: 0.5, samples: 8 },
+    filmic: true,
+    sunShafts: { enabled: true, ratio: 0.25, samples: 50 },
     viewDistance: 220,
   },
   high: {
@@ -45,6 +57,9 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     msaaSamples: 4,
     fxaa: false,
     bloom: true,
+    ambientOcclusion: { enabled: true, ratio: 0.5, samples: 12 },
+    filmic: true,
+    sunShafts: { enabled: true, ratio: 0.4, samples: 80 },
     viewDistance: 300,
   },
   ultra: {
@@ -55,6 +70,9 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     msaaSamples: 4,
     fxaa: false,
     bloom: true,
+    ambientOcclusion: { enabled: true, ratio: 0.75, samples: 16 },
+    filmic: true,
+    sunShafts: { enabled: true, ratio: 0.5, samples: 100 },
     viewDistance: 400,
   },
 });

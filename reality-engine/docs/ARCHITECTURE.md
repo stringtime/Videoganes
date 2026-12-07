@@ -30,7 +30,7 @@ apps/kohorte-neun           Spiel: Ego-Shooter mit Trupp-KI (nutzt dieselben Pak
 |---|---|---|---|
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem, Kampfregeln (`HealthC`, `applyDamage`, Schild-/Heil-Regeneration, Wiederbeleben), Geometrie (Sichtlinie, Strahl vs. Box/Kugel) | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `GamepadInput` (Standard-Belegung, Totzonen, Vibration), `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `GamepadInput` (Standard-Belegung, Totzonen, Vibration), `createNormalMap` (Normal Maps aus Canvas-Texturen), `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1) | alle obigen |
 | `apps/kohorte-neun` | implementiert (Mission 1) | Ego-Shooter: Trupp- und Gegner-KI über `MoveIntent`, Projektile, Granaten, Missionsziele, HUD | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
@@ -154,6 +154,9 @@ Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
   Marschtrommel und Pauke. Die Kampfintensität (Gegner in der Nähe, Halteziele, Schaden) blendet Schichten ein;
   die Melodie ist ein Zufallsgang über die Tonleiter des Levels. Noten werden auf der Audio-Uhr vorausgeplant.
 - **Laser-Sounds (`audio.ts`):** jede Waffe hat ein eigenes Profil (Tonhöhen-Sweep, FM-Brummen, Filter, Schichten).
+- **Grafikstufen (`RenderQuality`):** ab „medium“ Bloom, Filmlook (Korn, Schärfen, leichte chromatische Aberration)
+  und volumetrische Sonnenstrahlen (nur der Lichtpass in reduzierter Auflösung); ab „high“ zusätzlich SSAO.
+  Alle Canvas-Texturen erhalten abgeleitete Normal Maps, damit Risse, Planken und Platten Relief zeigen.
 - **Eingabe:** Tastatur und Controller melden Tasten an dieselbe `ActionMap` (`KeyR`, `Pad:X`, …);
   Sticks werden analog gelesen.
 
