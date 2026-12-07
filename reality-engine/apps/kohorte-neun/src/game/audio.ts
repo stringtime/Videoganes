@@ -1,10 +1,8 @@
 /**
- * Tiny synthesized sound effects (WebAudio, no assets). The context is
- * created on the first user gesture; everything is silent before that.
- * Volume falls off with distance to the listener; at most a few voices
- * start per frame so heavy fire fights do not clip.
+ * A laser shot, built in layers so it hits like a real weapon:
+ * a distorted downward pitch sweep with FM buzz (the "laser"), a low body
+ * thump, a noise crack for the muzzle report and an echo tail.
  */
-/** A laser shot: a fast downward pitch sweep with FM "zap" and a short click. */
 export interface LaserProfile {
   type: OscillatorType;
   /** Start and end frequency of the sweep in Hz. */
@@ -19,23 +17,35 @@ export interface LaserProfile {
   layers: number;
   /** Low-pass cutoff; darker for enemy weapons. */
   cutoff: number;
+  /** Low thump under the shot (0..1.5): weight and punch. */
+  body: number;
+  /** Noise crack of the report (0..1.5). */
+  crack: number;
+  /** Overdrive of the sweep (0 = clean, 1 = heavy). */
+  drive: number;
 }
 
 export type LaserKind = 'player' | 'kessel' | 'funke' | 'nadel' | 'trooper' | 'turret' | 'brute';
 
 export const LASERS: Readonly<Record<LaserKind, LaserProfile>> = {
-  // Bright, snappy rifle "pew".
-  player: { type: 'sawtooth', from: 1900, to: 210, duration: 0.13, volume: 0.05, fmRatio: 2.01, fmDepth: 380, layers: 1, cutoff: 6000 },
-  kessel: { type: 'sawtooth', from: 1500, to: 170, duration: 0.14, volume: 0.035, fmRatio: 1.5, fmDepth: 300, layers: 1, cutoff: 4500 },
-  funke: { type: 'square', from: 2300, to: 320, duration: 0.1, volume: 0.03, fmRatio: 3, fmDepth: 250, layers: 1, cutoff: 5500 },
-  // Sniper: long, deep "tshoooom".
-  nadel: { type: 'sawtooth', from: 3200, to: 70, duration: 0.42, volume: 0.06, fmRatio: 0.5, fmDepth: 600, layers: 2, cutoff: 7000 },
+  // Heavy, punchy assault rifle.
+  player: { type: 'sawtooth', from: 1600, to: 140, duration: 0.17, volume: 0.075, fmRatio: 2.01, fmDepth: 420, layers: 2, cutoff: 5200, body: 1.2, crack: 1, drive: 0.7 },
+  kessel: { type: 'sawtooth', from: 1300, to: 120, duration: 0.18, volume: 0.05, fmRatio: 1.5, fmDepth: 340, layers: 2, cutoff: 4200, body: 1.1, crack: 0.9, drive: 0.7 },
+  funke: { type: 'square', from: 2000, to: 240, duration: 0.13, volume: 0.04, fmRatio: 3, fmDepth: 280, layers: 1, cutoff: 5000, body: 0.8, crack: 0.8, drive: 0.5 },
+  // Sniper: a thunderclap with a long, deep tail.
+  nadel: { type: 'sawtooth', from: 2800, to: 55, duration: 0.5, volume: 0.075, fmRatio: 0.5, fmDepth: 650, layers: 2, cutoff: 6500, body: 1.5, crack: 1.5, drive: 0.9 },
   // Enemies: lower and nastier, easy to tell apart from friendly fire.
-  trooper: { type: 'square', from: 820, to: 110, duration: 0.16, volume: 0.035, fmRatio: 1.41, fmDepth: 220, layers: 1, cutoff: 2600 },
-  turret: { type: 'square', from: 1200, to: 300, duration: 0.06, volume: 0.025, fmRatio: 2.5, fmDepth: 180, layers: 1, cutoff: 3200 },
-  brute: { type: 'sawtooth', from: 600, to: 60, duration: 0.3, volume: 0.05, fmRatio: 0.7, fmDepth: 260, layers: 3, cutoff: 1800 },
+  trooper: { type: 'square', from: 760, to: 90, duration: 0.2, volume: 0.045, fmRatio: 1.41, fmDepth: 240, layers: 1, cutoff: 2400, body: 1, crack: 0.8, drive: 0.8 },
+  turret: { type: 'square', from: 1100, to: 220, duration: 0.08, volume: 0.035, fmRatio: 2.5, fmDepth: 200, layers: 1, cutoff: 3000, body: 0.9, crack: 0.9, drive: 0.6 },
+  brute: { type: 'sawtooth', from: 520, to: 45, duration: 0.35, volume: 0.06, fmRatio: 0.7, fmDepth: 280, layers: 3, cutoff: 1700, body: 1.5, crack: 1.3, drive: 1 },
 };
 
+/**
+ * Tiny synthesized sound effects (WebAudio, no assets). The context is
+ * created on the first user gesture; everything is silent before that.
+ * Volume falls off with distance to the listener; at most a few voices
+ * start per frame so heavy fire fights do not clip.
+ */
 export class Sfx {
   private context: AudioContext | null = null;
   private readonly noiseBuffers = new Map<number, AudioBuffer>();
@@ -98,19 +108,28 @@ export class Sfx {
     const v = this.gainAt(p.volume, x, z);
     if (v < 0.002) return;
     this.voicesThisFrame++;
+    const out = this.weaponBus(ctx);
+    // Far shots lose their highs and crack, like real gunfire over distance.
+    const near = x === undefined || z === undefined ? 1 : Math.max(0.2, 1 - Math.hypot(x - this.listenerX, z - this.listenerZ) / 45);
     const t = ctx.currentTime;
     const end = t + p.duration;
+
+    // 1) The laser sweep, overdriven for grit.
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(p.cutoff, t);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(200, p.cutoff * 0.25), end);
+    filter.frequency.setValueAtTime(p.cutoff * (0.4 + near * 0.6), t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(200, p.cutoff * 0.2), end);
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this.driveCurve(p.drive);
+    shaper.oversample = '2x';
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(v, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(v, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(v * 0.35, t + p.duration * 0.35);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
-    filter.connect(gain).connect(ctx.destination);
+    shaper.connect(filter).connect(gain).connect(out);
     for (let layer = 0; layer < p.layers; layer++) {
-      const detune = 1 + (layer - (p.layers - 1) / 2) * 0.035 + (Math.random() - 0.5) * 0.02;
+      const detune = 1 + (layer - (p.layers - 1) / 2) * 0.04 + (Math.random() - 0.5) * 0.02;
       const osc = ctx.createOscillator();
       osc.type = p.type;
       osc.frequency.setValueAtTime(p.from * detune, t);
@@ -126,12 +145,99 @@ export class Sfx {
         mod.start(t);
         mod.stop(end + 0.02);
       }
-      osc.connect(filter);
+      osc.connect(shaper);
       osc.start(t);
       osc.stop(end + 0.02);
     }
-    // Short noise click for the discharge.
-    this.noise(0.03, v * 0.5, x, z);
+
+    // 2) Body: a low sine thump that gives the shot weight.
+    if (p.body > 0) {
+      const thump = ctx.createOscillator();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(150, t);
+      thump.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(v * 1.6 * p.body, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      thump.connect(g).connect(out);
+      thump.start(t);
+      thump.stop(t + 0.22);
+    }
+
+    // 3) Crack: the bright noise report of the discharge.
+    if (p.crack > 0) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer(ctx, 0.12);
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 1400 + near * 1800;
+      band.Q.value = 0.7;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(v * 1.4 * p.crack * (0.4 + near * 0.6), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+      source.connect(band).connect(g).connect(out);
+      source.start(t);
+    }
+  }
+
+  private weapons: { input: GainNode; context: AudioContext } | null = null;
+  private readonly curves = new Map<number, Float32Array<ArrayBuffer>>();
+
+  /**
+   * Shared output for weapon fire: a gentle compressor glues rapid fire together
+   * and a short filtered echo gives every shot a battlefield tail.
+   */
+  private weaponBus(ctx: AudioContext): GainNode {
+    if (this.weapons?.context === ctx) return this.weapons.input;
+    const input = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.12;
+    input.connect(comp).connect(ctx.destination);
+    const delay = ctx.createDelay(1);
+    delay.delayTime.value = 0.14;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.28;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 1300;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.35;
+    input.connect(delay);
+    delay.connect(tone).connect(feedback).connect(delay);
+    tone.connect(wet).connect(comp);
+    this.weapons = { input, context: ctx };
+    return input;
+  }
+
+  private driveCurve(drive: number): Float32Array<ArrayBuffer> {
+    const key = Math.round(drive * 10);
+    let curve = this.curves.get(key);
+    if (!curve) {
+      const k = 1 + key * 4;
+      curve = new Float32Array(1024);
+      for (let i = 0; i < curve.length; i++) {
+        const x = (i / (curve.length - 1)) * 2 - 1;
+        curve[i] = Math.tanh(k * x) / Math.tanh(k);
+      }
+      this.curves.set(key, curve);
+    }
+    return curve;
+  }
+
+  private noiseBuffer(ctx: AudioContext, duration: number): AudioBuffer {
+    const key = Math.round(duration * 20);
+    let buffer = this.noiseBuffers.get(key);
+    if (!buffer) {
+      const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2;
+      this.noiseBuffers.set(key, buffer);
+    }
+    return buffer;
   }
 
   noise(duration: number, volume: number, x?: number, z?: number): void {
