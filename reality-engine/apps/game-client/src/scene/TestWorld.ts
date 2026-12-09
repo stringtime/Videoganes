@@ -2,12 +2,13 @@ import {
   Color3,
   CreateBox,
   CreateCapsule,
-  CreateGround,
   CreateSphere,
+  Mesh,
   TransformNode,
   Vector3,
-  type Mesh,
+  VertexData,
 } from '@reality/web-runtime/babylon';
+import { DEFAULT_TERRAIN, buildTerrainMeshData, generateTerrain, type HeightField } from '@reality/terrain-engine';
 import {
   PreviousTransformC,
   Random,
@@ -46,13 +47,27 @@ import {
   createPlayerInputSystem,
 } from './playerInput.js';
 
-export const WORLD_HALF_SIZE = 60;
-const GROUND_SIZE = 480; // visual ground extends past the playable bounds to the fog
+/** Playable area: ±WORLD_HALF_SIZE on X and Z. The terrain extends further to the horizon. */
+export const WORLD_HALF_SIZE = 100;
+/**
+ * Vertex tint multiplied with the grass texture: darker, browner on steep
+ * slopes and at altitude, so relief reads even without shadows (tier low).
+ */
+function terrainTint(height: number, normalY: number): readonly [number, number, number] {
+  const steep = Math.min(1, Math.max(0, (0.92 - normalY) / 0.25)); // 0 flat … 1 ≈ 40°+
+  const high = Math.min(1, Math.max(0, (height - 14) / 20));
+  const rock = Math.max(steep, high * 0.8);
+  return [1 + 0.15 * rock, 1 - 0.3 * rock, 1 - 0.45 * rock];
+}
+
+/** Crates are scattered within this half extent. */
+const CRATE_AREA = 56;
 
 export interface TestWorld {
   player: Entity;
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
+  terrain: HeightField;
   renderQuality: RenderQuality;
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
@@ -70,19 +85,35 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const world = core.world;
   const rng = new Random(seed);
 
+  // --- Terrain (pure data, shared with the movement rules) ---------------
+  const terrain = generateTerrain({ seed });
+  const groundHeight = (x: number, z: number): number => terrain.heightAt(x, z);
+
   // --- Environment, camera, render quality ------------------------------
   const environment = new DaylightEnvironment(scene);
-  const camera = new ThirdPersonCamera(scene, canvas, { initialYaw: 0 });
+  const camera = new ThirdPersonCamera(scene, canvas, { initialYaw: 0, groundHeight });
   scene.activeCamera = camera.camera;
   const renderQuality = new RenderQuality(runtime.engine, scene, camera.camera, environment.sun);
   runtime.setQualityApplier((tier) => renderQuality.apply(tier));
 
-  // --- Ground --------------------------------------------------------------
-  const ground = CreateGround('ground', { width: GROUND_SIZE, height: GROUND_SIZE }, scene);
-  ground.material = createGroundMaterial(scene, rng.fork('ground'), GROUND_SIZE / 4);
+  // --- Ground: render mesh built from the same height field ---------------
+  const meshData = buildTerrainMeshData(terrain, terrainTint);
+  const ground = new Mesh('terrain', scene);
+  const vertexData = new VertexData();
+  vertexData.positions = meshData.positions;
+  vertexData.normals = meshData.normals;
+  vertexData.uvs = meshData.uvs;
+  vertexData.indices = meshData.indices;
+  if (meshData.colors) vertexData.colors = meshData.colors;
+  vertexData.applyToMesh(ground, false);
+  ground.material = createGroundMaterial(scene, rng.fork('ground'), DEFAULT_TERRAIN.size / 4);
   ground.receiveShadows = true;
   ground.isPickable = false;
   ground.freezeWorldMatrix();
+
+  /** Base height for an object with a square footprint: slightly sunk into slopes. */
+  const baseHeight = (x: number, z: number, halfExtent: number): number =>
+    terrain.minHeightUnder(x, z, halfExtent) - (terrain.heightAt(x, z) === 0 ? 0 : 0.1);
 
   // --- Static obstacles (render mesh + ECS collider) ----------------------
   let staticColliders = 0;
@@ -109,19 +140,22 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     const size = new Vector3(1.2, height, 1.2);
     const pillar = CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
     pillar.material = stone;
-    addStaticBox(pillar, new Vector3(Math.sin(angle) * 14, height / 2, Math.cos(angle) * 14), size);
+    const px = Math.sin(angle) * 14;
+    const pz = Math.cos(angle) * 14;
+    addStaticBox(pillar, new Vector3(px, baseHeight(px, pz, 0.6) + height / 2, pz), size);
   }
 
   // Gate (two posts + lintel) north of the spawn.
   const gateMat = pbr(scene, 'gate', '#6e5a48', 0.7);
+  const gateBase = Math.min(baseHeight(-2.5, 24, 0.4), baseHeight(2.5, 24, 0.4));
   for (const x of [-2.5, 2.5]) {
     const post = CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
     post.material = gateMat;
-    addStaticBox(post, new Vector3(x, 2.25, 24), new Vector3(0.8, 4.5, 0.8));
+    addStaticBox(post, new Vector3(x, gateBase + 2.25, 24), new Vector3(0.8, 4.5, 0.8));
   }
   const lintel = CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
   lintel.material = gateMat;
-  lintel.position.set(0, 4.85, 24);
+  lintel.position.set(0, gateBase + 4.85, 24);
   lintel.receiveShadows = true;
   renderQuality.addShadowCaster(lintel);
   lintel.freezeWorldMatrix();
@@ -135,15 +169,16 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const crateRng = rng.fork('crates');
   let placed = 0;
   for (let attempt = 0; attempt < 400 && placed < 40; attempt++) {
-    const x = crateRng.range(-WORLD_HALF_SIZE + 4, WORLD_HALF_SIZE - 4);
-    const z = crateRng.range(-WORLD_HALF_SIZE + 4, WORLD_HALF_SIZE - 4);
+    const x = crateRng.range(-CRATE_AREA, CRATE_AREA);
+    const z = crateRng.range(-CRATE_AREA, CRATE_AREA);
     const r = Math.hypot(x, z);
     if (r < 18 || (Math.abs(x) < 5 && z > 18 && z < 30)) continue; // keep spawn and gate clear
     const instance = placed === 0 ? crateSource : crateSource.createInstance(`crate-${placed}`);
-    instance.position.set(x, 0.6, z);
+    const base = baseHeight(x, z, 0.6);
+    instance.position.set(x, base + 0.6, z);
     instance.freezeWorldMatrix();
     const e = world.createEntity();
-    world.add(e, StaticBoxC, { min: vec3(x - 0.6, 0, z - 0.6), max: vec3(x + 0.6, 1.2, z + 0.6) });
+    world.add(e, StaticBoxC, { min: vec3(x - 0.6, base, z - 0.6), max: vec3(x + 0.6, base + 1.2, z + 0.6) });
     staticColliders++;
     placed++;
   }
@@ -154,7 +189,9 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       const roughness = 0.05 + i * 0.18;
       const sphere = CreateSphere(`pbr-${i}-${m}`, { diameter: 1.1, segments: 24 }, scene);
       sphere.material = pbr(scene, `pbr-${i}-${m}`, m === 1 ? '#d8b25a' : '#c23b3b', roughness, m);
-      const position = new Vector3(-9 + i * 1.6, 0.55, -8 - m * 1.6);
+      const sx = -9 + i * 1.6;
+      const sz = -8 - m * 1.6;
+      const position = new Vector3(sx, terrain.heightAt(sx, sz) + 0.55, sz);
       addStaticBox(sphere, position, new Vector3(1.1, 1.1, 1.1));
     }
   }
@@ -195,7 +232,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     .addFixedSystem(
       createCharacterMovementSystem({
         gravity: 20,
-        groundHeight: () => 0,
+        groundHeight,
         bounds: { minX: -WORLD_HALF_SIZE, maxX: WORLD_HALF_SIZE, minZ: -WORLD_HALF_SIZE, maxZ: WORLD_HALF_SIZE },
       }),
     )
@@ -209,6 +246,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     player,
     camera,
     environment,
+    terrain,
     renderQuality,
     staticColliders,
     playerTransform: () => world.require(player, TransformC),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { angleDelta } from '@reality/engine-core';
-import { arcAlphaToYaw, yawToArcAlpha } from '../src/cameraMath.js';
+import { arcAlphaToYaw, arcOffset, clampBetaAboveGround, yawToArcAlpha } from '../src/cameraMath.js';
 
 describe('camera math', () => {
   it('camera at -Z (alpha = -PI/2) looks toward +Z (yaw 0)', () => {
@@ -15,5 +15,26 @@ describe('camera math', () => {
     for (let yaw = -3; yaw <= 3; yaw += 0.37) {
       expect(angleDelta(arcAlphaToYaw(yawToArcAlpha(yaw)), yaw)).toBeCloseTo(0);
     }
+  });
+});
+
+describe('clampBetaAboveGround', () => {
+  const target = { x: 0, y: 1.4, z: 0 };
+  const alpha = -Math.PI / 2; // camera behind the player at -Z
+
+  it('keeps the user pitch on flat ground', () => {
+    expect(clampBetaAboveGround(target, alpha, 1.4, 9, () => 0, 0.6, 0.25)).toBe(1.4);
+  });
+
+  it('raises the camera over a hill behind the player', () => {
+    const hill = (_x: number, z: number) => (z < -3 ? 4 : 0);
+    const beta = clampBetaAboveGround(target, alpha, 1.4, 9, hill, 0.6, 0.25);
+    expect(beta).toBeLessThan(1.4);
+    const o = arcOffset(alpha, beta, 9);
+    expect(target.y + o.y).toBeGreaterThanOrEqual(hill(o.x, o.z) + 0.6 - 1e-6);
+  });
+
+  it('never goes below the minimum pitch', () => {
+    expect(clampBetaAboveGround(target, alpha, 1.4, 9, () => 50, 0.6, 0.25)).toBe(0.25);
   });
 });

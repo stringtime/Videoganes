@@ -32,6 +32,9 @@ importers:
       '@reality/shared-game-logic':
         specifier: workspace:*
         version: link:../../packages/shared-game-logic
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../../packages/terrain-engine
       '@reality/web-runtime':
         specifier: workspace:*
         version: link:../../packages/web-runtime
@@ -43,6 +46,12 @@ importers:
   packages/engine-core: {}
 
   packages/shared-game-logic:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+
+  packages/terrain-engine:
     dependencies:
       '@reality/engine-core':
         specifier: workspace:*

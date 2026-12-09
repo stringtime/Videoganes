@@ -21,6 +21,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
    ├── @reality/shared-game-logic  Spielregeln (Charakterbewegung, Kollision) – Client UND Server
+   ├── @reality/terrain-engine     Gelände aus Seed: Rauschen, Höhenfeld, Mesh-Daten – Client UND Server
    │        │
    └────────┴── @reality/engine-core  ECS, Fixed-Step-Loop, Events, Mathe, Seeds, Diagnose, Qualitätslogik
 ```
@@ -30,11 +31,12 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
 | `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
-| `apps/game-client` | implementiert | Testwelt (Meilenstein 1) | alle obigen |
+| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain`, `buildTerrainMeshData` | engine-core |
+| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
-| `packages/world-engine`, `terrain-engine` | geplant (Phase 2) | Terrain, Biome, Streaming | engine-core |
+| `packages/world-engine` | geplant (Phase 2) | Biome, Vegetation, Dorf, Streaming | engine-core, terrain-engine |
 | `packages/character-engine`, `animation` | geplant (Phase 3) | Character DNA, Animation | – |
 | `packages/npc-intelligence` | geplant | Behavior Trees, Utility AI, Tagesabläufe | engine-core |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |

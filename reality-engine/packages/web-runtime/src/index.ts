@@ -14,7 +14,7 @@ export {
   type QualityProfile,
   type DeviceHints,
 } from './QualityProfiles.js';
-export { arcAlphaToYaw, yawToArcAlpha } from './cameraMath.js';
+export { arcAlphaToYaw, arcOffset, clampBetaAboveGround, yawToArcAlpha } from './cameraMath.js';
 export { KeyboardInput } from './KeyboardInput.js';
 export { ThirdPersonCamera, type ThirdPersonCameraOptions } from './ThirdPersonCamera.js';
 export { RenderNodeC, createRenderSyncSystem } from './RenderSync.js';

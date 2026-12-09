@@ -37,10 +37,26 @@ bei Fehlschlag bleibt das Umgebungslicht aus. Nebeneffekt: Reflexionen zeigen je
 60-Hz-Displays liegt sie bei ≥ 16,7 ms, das Heraufstufen-Kriterium (p90 < 0,6 × Budget) wird daher nie erreicht –
 der Controller stuft nur herunter. Abhilfe in Phase 2: GPU-Zeit per WebGPU-Timestamp-Queries bzw. `EXT_disjoint_timer_query`.
 
+## Phase 2 – World Engine  ← aktuell
+
+| Ziel | Status |
+|---|---|
+| Paket `@reality/terrain-engine`: Seed-Rauschen (deterministisch, ohne `Math.sin`/`hypot`), Höhenfeld, Mesh-Daten | ✅ |
+| Gelände 480 × 480 m (2-m-Raster): flaches Plateau um den Spawn, Hügel, Bergkranz am Horizont | ✅ |
+| Spielfigur läuft auf dem Gelände (`groundHeight`), Boden-Snap bergab, Sprung am Hang | ✅ |
+| Kamera bleibt über dem Gelände (Neigung wird begrenzt, Nutzerneigung wird gemerkt) | ✅ |
+| Objekte (Säulen, Tor, Kisten) stehen auf dem Gelände; Spielbereich ±100 m | ✅ |
+| Biome, Vegetation per Instancing | offen |
+| Dorf aus prozeduralen Gebäuden | offen |
+| Chunk-Streaming und LOD für das Gelände | offen |
+
+**Bekannte Grenzen:** keine Steigungsbegrenzung (die Figur läuft jede Steigung hinauf); das Gelände ist ein einziges
+Mesh (58 000 Vertices) ohne LOD und wird immer ganz gezeichnet; auf Stufe low (ohne Schatten) ist das Relief schwächer
+lesbar – Vertex-Tönung an Hängen und in der Höhe hilft nur teilweise.
+
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
-1. **Phase 2 – World Engine:** Heightmap-Terrain aus Seed (ersetzt die flache Ebene, `groundHeight` ist bereits Schnittstelle),
-   Biome, Vegetation per Instancing, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
+1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed; offen: Biome, Vegetation per Instancing, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
 2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.

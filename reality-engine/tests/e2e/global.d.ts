@@ -17,6 +17,7 @@ declare global {
         player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
         cameraYaw: number;
         environmentLighting: string;
+        groundHeight: number;
       } | null;
     };
   }

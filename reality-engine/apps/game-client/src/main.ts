@@ -18,6 +18,7 @@ export interface RealityDebugApi {
     player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
     cameraYaw: number;
     environmentLighting: string;
+    groundHeight: number;
   } | null;
 }
 
@@ -90,6 +91,7 @@ async function boot(): Promise<void> {
       player: { ...t.position, yaw: t.yaw, grounded: world.playerBody().grounded },
       cameraYaw: world.camera.yaw,
       environmentLighting: world.environment.environmentLighting,
+      groundHeight: world.terrain.heightAt(t.position.x, t.position.z),
     };
   };
 

@@ -21,6 +21,7 @@ export type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 export { Scene } from '@babylonjs/core/scene.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 export type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 // Registers Mesh.prototype.createInstance.
@@ -29,7 +30,6 @@ import '@babylonjs/core/Meshes/instancedMesh.js';
 // Mesh builders
 export { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 export { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
-export { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
 export { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';
 
 // Math

@@ -26,6 +26,7 @@ type Snapshot = {
   player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
   cameraYaw: number;
   environmentLighting: string;
+  groundHeight: number;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -111,6 +112,32 @@ test.describe('Milestone 1 – test world', () => {
     expect((await snapshot(page)).player.y).toBe(0);
 
     await page.screenshot({ path: testInfo.outputPath('after-movement.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('terrain: the player runs from the flat plateau into the hills and stays on the ground', async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    await page.locator('#render-canvas').focus();
+    const start = await snapshot(page);
+    expect(start.groundHeight).toBe(0); // spawn plateau is flat
+
+    // Step right into the gap of the pillar ring (x≈4), then run forward (+Z)
+    // past the gate until well beyond the plateau edge.
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.x ?? 0) > 4);
+    await page.keyboard.up('KeyD');
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.z ?? 0) > 62, undefined, { timeout: 120_000 });
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
+
+    const out = await snapshot(page);
+    expect(Math.abs(out.groundHeight)).toBeGreaterThan(0.2); // hills, not the plateau
+    expect(out.player.y).toBeCloseTo(out.groundHeight, 3); // feet on the rendered surface
+    await page.screenshot({ path: testInfo.outputPath('terrain-hills.png') });
     expect(errors).toEqual([]);
   });
 

@@ -15,6 +15,7 @@
     "@babylonjs/core": "^9.38.1",
     "@reality/engine-core": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
+    "@reality/terrain-engine": "workspace:*",
     "@reality/web-runtime": "workspace:*"
   },
   "devDependencies": {

@@ -190,3 +190,54 @@ describe('movement systems', () => {
     expect(w.require(e, TransformC).position.z).toBeLessThanOrEqual(5 - 0.4 + 1e-9);
   });
 });
+
+describe('stepCharacter on sloped ground', () => {
+  // Ground rises 0.5 m per meter toward +Z (≈ 27°), falls toward -Z.
+  const slopeEnv = (): MovementEnvironment => ({ ...flatEnv(), groundHeight: (_x, z) => 0.5 * z });
+  const dt = 1 / 60;
+
+  it('walks uphill and downhill while staying on the ground every step', () => {
+    for (const moveZ of [1, -1]) {
+      const t = newTransform();
+      const b = newBody();
+      const intent = { ...emptyIntent(), moveZ, run: true };
+      for (let i = 0; i < 120; i++) {
+        stepCharacter(t, b, DEFAULT_MOTOR, intent, slopeEnv(), dt);
+        expect(b.grounded).toBe(true);
+        expect(t.position.y).toBeCloseTo(0.5 * t.position.z, 9);
+      }
+      expect(Math.abs(t.position.z)).toBeGreaterThan(10);
+    }
+  });
+
+  it('still jumps on a slope and lands on it', () => {
+    const t = newTransform();
+    const b = newBody();
+    const env = slopeEnv();
+    stepCharacter(t, b, DEFAULT_MOTOR, { ...emptyIntent(), jump: true, moveZ: -1 }, env, dt);
+    expect(b.grounded).toBe(false);
+    let airborneSteps = 0;
+    for (let i = 0; i < 120 && !b.grounded; i++) {
+      stepCharacter(t, b, DEFAULT_MOTOR, { ...emptyIntent(), moveZ: -1 }, env, dt);
+      airborneSteps++;
+    }
+    expect(airborneSteps).toBeGreaterThan(20);
+    expect(b.grounded).toBe(true);
+    expect(t.position.y).toBeCloseTo(0.5 * t.position.z, 9);
+  });
+
+  it('falls freely from a drop larger than the ground snap', () => {
+    // Cliff: 2 m lower for z < -1.
+    const env: MovementEnvironment = { ...flatEnv(), groundHeight: (_x, z) => (z < -1 ? -2 : 0) };
+    const t = newTransform();
+    const b = newBody();
+    let sawAirborne = false;
+    for (let i = 0; i < 90; i++) {
+      stepCharacter(t, b, DEFAULT_MOTOR, { ...emptyIntent(), moveZ: -1 }, env, dt);
+      if (!b.grounded) sawAirborne = true;
+    }
+    expect(sawAirborne).toBe(true);
+    expect(b.grounded).toBe(true);
+    expect(t.position.y).toBe(-2);
+  });
+});

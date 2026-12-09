@@ -1,0 +1,9 @@
+export { createNoise2D, fbm, smoothstep, type Noise2D, type FractalOptions } from './noise.js';
+export { HeightField } from './HeightField.js';
+export { buildTerrainMeshData, type TerrainColorFunction, type TerrainMeshData } from './terrainMesh.js';
+export {
+  DEFAULT_TERRAIN,
+  createTerrainHeightFunction,
+  generateTerrain,
+  type TerrainOptions,
+} from './terrainGenerator.js';
