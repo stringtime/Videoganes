@@ -80,11 +80,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1018; }
 .reality-touch-tool:active { background: #7cc4ff55; }
 /* Narrow (portrait) screens: toolbar below the title, overlay below the toolbar. */
 @media (max-width: 600px) {
-  /* Fixed two-column grid: always two rows, so the overlay below has a known place. */
+  /* Fixed two-column grid (three rows for five buttons), so the overlay below has a known place. */
   .reality-touch-tools {
     top: max(58px, calc(env(safe-area-inset-top) + 46px)); left: auto;
     display: grid; grid-template-columns: repeat(2, auto); justify-content: end;
   }
 }
-@media (max-width: 600px) and (any-pointer: coarse) { .reality-perf-overlay { top: 140px; } }
+@media (max-width: 600px) and (any-pointer: coarse) { .reality-perf-overlay { top: 178px; } }
 @media (pointer: coarse) { .help { display: none; } }

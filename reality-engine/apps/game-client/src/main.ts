@@ -27,6 +27,7 @@ export interface RealityDebugApi {
     houses: number;
     cameraDistance: number;
     boulders: number;
+    time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number };
     biome: string;
     groundCover: { enabled: boolean; patches: number; drawn: number };
     terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
@@ -59,7 +60,7 @@ async function boot(): Promise<void> {
   const config = readClientConfig(window.location.search);
 
   const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality });
-  const world: TestWorld = createTestWorld(runtime, config.seed);
+  const world: TestWorld = createTestWorld(runtime, config.seed, config.startHours);
   if (config.quality !== 'auto') runtime.setQuality(config.quality);
 
   const overlay = new PerformanceOverlay(document.body);
@@ -104,6 +105,9 @@ async function boot(): Promise<void> {
       FPS: runtime.frameStats.fps().toFixed(0),
       'GPU-Zeit': gpuTimeLabel(),
       'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
+      'Uhrzeit (T)': `${world.clock.format()} · ×${world.clock.timeScale} · ${
+        world.environment.lighting.light.body === 'sun' ? 'Sonne' : 'Mond'
+      } ${world.environment.lighting.sunElevation.toFixed(0)}°`,
       Biom: biomeLabel(p.x, p.z),
       Gelände: `LOD ${world.terrainChunks.levelCounts.join('/')} · ${(world.terrainChunks.vertexCount / 1000).toFixed(1)} k Vert.`,
       'Gras (G)': world.groundCover.enabled
@@ -133,10 +137,19 @@ async function boot(): Promise<void> {
     grassButton.textContent = grassLabel();
   };
   const grassLabel = (): string => `Gras: ${world.groundCover.enabled ? 'an' : 'aus'}`;
+  // Fast-forward the time of day: 1 game hour per minute, per 2 s, per 0.2 s.
+  const TIME_SCALES = [1, 30, 300] as const;
+  const cycleTimeScale = (): void => {
+    const index = TIME_SCALES.indexOf(world.clock.timeScale as (typeof TIME_SCALES)[number]);
+    world.clock.timeScale = TIME_SCALES[(index + 1) % TIME_SCALES.length]!;
+    timeButton.textContent = timeLabel();
+  };
+  const timeLabel = (): string => `Zeit: ×${world.clock.timeScale}`;
 
   const qualityButton = world.touch.addButton(`Qualität: ${runtime.quality.tier}`, cycleQuality);
   const orderButton = world.touch.addButton(orderLabel(), toggleDrawOrder);
   const grassButton = world.touch.addButton(grassLabel(), toggleGroundCover);
+  const timeButton = world.touch.addButton(timeLabel(), cycleTimeScale);
   world.touch.addButton('Diagnose', () => (overlay.visible = !overlay.visible));
   runtime.events.on('quality:changed', ({ tier }) => (qualityButton.textContent = `Qualität: ${tier}`));
 
@@ -146,6 +159,8 @@ async function boot(): Promise<void> {
       overlay.visible = !overlay.visible;
     } else if (event.code === 'KeyO' && !event.repeat) {
       toggleDrawOrder();
+    } else if (event.code === 'KeyT' && !event.repeat) {
+      cycleTimeScale();
     } else if (event.code === 'KeyG' && !event.repeat) {
       toggleGroundCover();
     } else if (event.code === 'KeyQ' && !event.repeat) {
@@ -174,6 +189,14 @@ async function boot(): Promise<void> {
       gpuTimer: gpuTimer.supported,
       houses: world.village.houses.length,
       boulders: world.boulders.count,
+      time: {
+        hours: world.clock.hours,
+        scale: world.clock.timeScale,
+        sunElevation: world.environment.lighting.sunElevation,
+        light: world.environment.lighting.light.body,
+        lightIntensity: world.environment.lighting.light.intensity,
+        environmentRebuilds: world.environment.environmentRebuildCount,
+      },
       biome: world.biomes.dominant(t.position.x, t.position.z),
       cameraDistance: world.camera.camera.radius,
       terrain: {

@@ -14,6 +14,7 @@ import {
   Random,
   TransformC,
   createTransform,
+  WorldClock,
   createTransformSnapshotSystem,
   rayAabbDistance,
   vec3,
@@ -118,6 +119,7 @@ export interface TestWorld {
   player: Entity;
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
+  clock: WorldClock;
   terrain: HeightField;
   terrainChunks: TerrainChunks;
   forest: Forest;
@@ -140,7 +142,7 @@ export interface TestWorld {
  * obstacles and a controllable character. Layout is generated from `seed`
  * and therefore reproducible.
  */
-export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorld {
+export function createTestWorld(runtime: BrowserRuntime, seed: string, startHours = 10): TestWorld {
   const { scene, core, canvas } = runtime;
   const world = core.world;
   const rng = new Random(seed);
@@ -155,7 +157,9 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const groundHeight = (x: number, z: number): number => terrain.heightAt(x, z);
 
   // --- Environment, camera, render quality ------------------------------
-  const environment = new DaylightEnvironment(scene);
+  // Time of day: advanced by the fixed simulation step, drives sun, moon, sky and lights.
+  const clock = new WorldClock({ startHours });
+  const environment = new DaylightEnvironment(scene, { hours: clock.hours });
   // Houses and the well keep the camera out (tree trunks do not: too thin, the view would jump).
   const viewBlockers = [
     ...village.houses.map((house) => {
@@ -409,6 +413,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const touch = new TouchControls(actions, document.body, { axisX: TOUCH_STICK_X, axisY: TOUCH_STICK_Y });
   core
     .addFixedSystem(createPlayerInputSystem(actions, player, () => camera.yaw))
+    .addFixedSystem({ name: 'world-clock', update: ({ dt }) => clock.advance(dt) })
     .addFixedSystem(createTransformSnapshotSystem())
     .addFixedSystem(
       createCharacterMovementSystem({
@@ -430,6 +435,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       },
     })
     .addFrameSystem({
+      name: 'day-night',
+      update: () => environment.setTime(clock.hours, performance.now()),
+    })
+    .addFrameSystem({
       name: 'terrain-lod',
       update: () => terrainChunks.update(camera.camera.position.x, camera.camera.position.z),
     })
@@ -442,6 +451,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     player,
     camera,
     environment,
+    clock,
     terrain,
     terrainChunks,
     forest,

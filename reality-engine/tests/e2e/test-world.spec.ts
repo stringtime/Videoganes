@@ -35,6 +35,7 @@ type Snapshot = {
   houses: number;
   cameraDistance: number;
   boulders: number;
+  time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number };
   biome: string;
   groundCover: { enabled: boolean; patches: number; drawn: number };
   terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
@@ -264,6 +265,40 @@ test.describe('Milestone 1 – test world', () => {
     const on = await settle();
     expect(on.groundCover.enabled).toBe(true);
     expect(on.groundCover.drawn).toBe(low.groundCover.drawn); // rebuilt identically from the seed
+    expect(errors).toEqual([]);
+  });
+
+  test('day and night: starts at the given time, T fast-forwards, sun and moon take turns', async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors = await openWorld(page, '?renderer=webgl2&quality=medium&time=21.5');
+    await page.locator('#render-canvas').focus();
+    const night = await snapshot(page);
+    expect(night.time.hours).toBeGreaterThanOrEqual(21.5);
+    expect(night.time.hours).toBeLessThan(21.7);
+    expect(night.time.light).toBe('moon');
+    expect(night.time.sunElevation).toBeLessThan(-5);
+    expect(night.time.lightIntensity).toBeLessThan(0.5);
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.environmentLighting === 'prefiltered');
+    await page.screenshot({ path: testInfo.outputPath('night.png') });
+
+    // ×30, ×300: the night passes in seconds; the sun rises and takes over.
+    await page.keyboard.press('KeyT');
+    await page.keyboard.press('KeyT');
+    expect((await snapshot(page)).time.scale).toBe(300);
+    await page.waitForFunction(
+      () => {
+        const t = window.__REALITY__?.snapshot()?.time;
+        return !!t && t.light === 'sun' && t.lightIntensity > 1.5 && t.hours > 6 && t.hours < 18;
+      },
+      undefined,
+      { timeout: 120_000 },
+    );
+    const day = await snapshot(page);
+    // The environment cube followed the sky (throttled, but more than once).
+    expect(day.time.environmentRebuilds).toBeGreaterThan(night.time.environmentRebuilds);
+    await page.keyboard.press('KeyT'); // back to ×1
+    expect((await snapshot(page)).time.scale).toBe(1);
+    await page.screenshot({ path: testInfo.outputPath('day.png') });
     expect(errors).toEqual([]);
   });
 

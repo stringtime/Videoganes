@@ -44,3 +44,4 @@ export {
   type Transform,
   type PreviousTransform,
 } from './components/transform.js';
+export { WorldClock, type WorldClockOptions } from './time/WorldClock.js';

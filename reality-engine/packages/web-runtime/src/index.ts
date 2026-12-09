@@ -30,6 +30,21 @@ export {
   type DaylightOptions,
   type EnvironmentLightingState,
 } from './DaylightEnvironment.js';
+export {
+  MOON_INTENSITY,
+  SUN_NOON_INTENSITY,
+  celestialLight,
+  dayLightingAt,
+  elevationDegrees,
+  moonDirection,
+  skyDifference,
+  skyStateForSun,
+  sunDirection,
+  type CelestialLight,
+  type DayLighting,
+  type SkyState,
+  type SolarOptions,
+} from './dayCycle.js';
 export { RenderQuality } from './RenderQuality.js';
 export { RenderOrder, compareDrawOrder, type DrawItem } from './RenderOrder.js';
 export { GpuTimer } from './GpuTimer.js';

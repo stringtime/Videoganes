@@ -36,6 +36,7 @@ import '@babylonjs/core/Meshes/instancedMesh.js';
 // Mesh builders
 export { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 export { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
+export { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder.js';
 export { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js';
 export { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js';
 export { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';

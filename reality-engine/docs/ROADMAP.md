@@ -121,7 +121,8 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
 1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden, ✅ Gras und Blumen (gestreamt), ✅ Gelände-Chunks mit LOD, ✅ Biome (Wiese, Wald, Hochland) mit Felsbrocken; offen: Höhenfeld chunkweise erzeugen (größere Welt).
-2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
+2. **Tag-Nacht-Wechsel:** ✅ Weltuhr (`WorldClock`, 1 Spieltag = 24 min, Start per `?time=`), ✅ Sonnen- und Mondstand aus der Uhrzeit (Breite 48°, feste Deklination), ✅ Himmels-, Umgebungs- und Nebelfarben je Sonnenhöhe (Stützstellen −18° … 25°), ✅ Sonne/Mond als Scheiben, Mondlicht nachts, ✅ Himmels-Cubemap gedrosselt neu berechnet (CPU + Vorfilterung, höchstens alle 2 s und nur bei sichtbarer Änderung), ✅ Taste T / Touch-Knopf „Zeit“ spult vor (×1 / ×30 / ×300).
+   Bekannte Grenzen: keine Sterne; Himmel hängt nur von der Sonnenhöhe ab (kein Sonnenhof je Himmelsrichtung); Mond immer voll; Deklination fest (keine Jahreszeiten); Uhr noch nicht serverseitig synchronisiert (kommt mit Phase 4); Kosten der Vorfilterung auf echter GPU nicht gemessen.
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.
 5. **Phase 4 – Multiplayer:** Colyseus-Server, 2 Spieler in derselben Welt, Prediction/Interpolation, Reconnect.

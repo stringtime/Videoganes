@@ -38,6 +38,7 @@ export const Mesh = pick('Mesh');
 export const VertexData = pick('VertexData');
 export const CreateBox = pick('CreateBox');
 export const CreateSphere = pick('CreateSphere');
+export const CreateDisc = pick('CreateDisc');
 export const CreateCylinder = pick('CreateCylinder');
 export const CreateIcoSphere = pick('CreateIcoSphere');
 export const CreateCapsule = pick('CreateCapsule');
