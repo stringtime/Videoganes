@@ -2,7 +2,7 @@
 
 Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser getestet ist.
 
-## Phase 1 – Core Foundation  ← aktuell
+## Phase 1 – Core Foundation  ✅ abgeschlossen (2026-12-09)
 
 | Ziel | Status |
 |---|---|
@@ -15,13 +15,14 @@ Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser get
 | Touch-Steuerung (virtueller Stick, Sprung-Taste) | ✅ (emuliert getestet) |
 | Bundle-Größe: gezielte Babylon-Imports | ✅ 478 KB statt 1.622 KB gzip initial |
 | Build-Variante `cdn` (Babylon per SRI-gepinntem CDN-Script) | ✅ |
-| Umgebungsbeleuchtung ohne Pixelartefakte (CPU-Himmels-Cubemap, einmalig vorgefiltert) | ✅ (WebGL 2 verifiziert, WebGPU erneut zu prüfen) |
+| Umgebungsbeleuchtung ohne Pixelartefakte (CPU-Himmels-Cubemap, einmalig vorgefiltert) | ✅ (WebGL 2 im Container, WebGPU auf echter Hardware bestätigt) |
 
-**Offen vor Abschluss von Phase 1:** Fix der dunklen Einzelpixel auf echter GPU (WebGPU) gegenprüfen; Firefox- und
-Safari-Test; Touch auf echtem Gerät.
+**Abnahme:** Szene, Steuerung und Kamera vom Nutzer auf echter Hardware getestet („Steuerung fühlt sich gut an“).
+**Noch offene Querschnitts-Tests (blockieren Phase 2 nicht):** Firefox, Safari, Touch auf echtem Gerät.
 
 **Ergebnis echte Hardware (WebGPU, Intel Gen-11 iGPU, Chrome):** Stufe medium (automatisch gewählt) 60 FPS,
-16,7 / 18,2 ms (⌀ / p95). Stufe high 55 FPS, p95 33,5 ms – für diese iGPU zu schwer, medium ist die richtige Wahl.
+16,7 / 18,2 ms (⌀ / p95). Stufe high 55 FPS, p95 33,5 ms; ultra 30 FPS, 33,6 / 60,3 ms – für diese iGPU zu schwer, medium ist die richtige Wahl.
+Nach dem Umgebungslicht-Fix: medium 59 FPS, 16,8 / 18,2 ms; Kugeln auf ultra ohne dunkle Pixel.
 
 **Dunkle Einzelpixel – Ursache und Fix:** Die frühere Vermutung „SwiftShader-Artefakt“ war falsch: Die Pixel traten auch
 auf echter GPU unter WebGPU auf. Eingegrenzt per Bisektion und Babylon-PBR-Debugmodi: Schatten, Bias, MSAA, Bloom,
