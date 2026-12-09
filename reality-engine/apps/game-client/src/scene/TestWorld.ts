@@ -8,7 +8,7 @@ import {
   Vector3,
 } from '@reality/web-runtime/babylon';
 import { DEFAULT_TERRAIN, generateTerrain, type HeightField } from '@reality/terrain-engine';
-import { houseBounds, planTrees, planVillage, type VillagePlan } from '@reality/world-engine';
+import { BiomeMap, houseBounds, planBoulders, planTrees, planVillage, type VillagePlan } from '@reality/world-engine';
 import {
   PreviousTransformC,
   Random,
@@ -45,6 +45,7 @@ import { createGroundMaterial, pbr } from './materials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
 import { GroundCover } from './groundCover.js';
 import { TerrainChunks } from './terrainChunks.js';
+import { Boulders, boulderCollider } from './boulders.js';
 import { createVillage } from './village.js';
 import {
   TOUCH_STICK_X,
@@ -75,10 +76,14 @@ function pathWeight(x: number, z: number, village: Pick<VillagePlan, 'center' | 
   return Math.max(road, inVillage * Math.max(streets, plaza));
 }
 
+/** Grass albedo × these: darker, mossier forest floor; dry, ochre highland. */
+const FOREST_FLOOR_TINT = [0.78, 0.86, 0.7] as const;
+const HIGHLAND_TINT = [1.3, 1.02, 0.6] as const;
+
 /**
- * Vertex tint multiplied with the grass texture: darker, browner on steep
- * slopes and at altitude, so relief reads even without shadows (tier low);
- * dirt on the road and the village streets.
+ * Vertex tint multiplied with the grass texture: per biome (meadow, forest
+ * floor, dry highland), darker and browner on steep slopes and at altitude so
+ * relief reads even without shadows (tier low); dirt on the road and streets.
  */
 function terrainTint(
   height: number,
@@ -86,11 +91,18 @@ function terrainTint(
   x: number,
   z: number,
   village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>,
+  biomes: BiomeMap,
 ): readonly [number, number, number] {
+  const w = biomes.at(x, z);
+  const biome = [0, 1, 2].map((k) => w.meadow + w.forest * FOREST_FLOOR_TINT[k]! + w.highland * HIGHLAND_TINT[k]!);
   const steep = Math.min(1, Math.max(0, (0.92 - normalY) / 0.25)); // 0 flat … 1 ≈ 40°+
   const high = Math.min(1, Math.max(0, (height - 14) / 20));
   const rock = Math.max(steep, high * 0.8);
-  const base = [1 + 0.15 * rock, 1 - 0.3 * rock, 1 - 0.45 * rock] as const;
+  const base = [
+    biome[0]! * (1 + 0.15 * rock),
+    biome[1]! * (1 - 0.3 * rock),
+    biome[2]! * (1 - 0.45 * rock),
+  ] as const;
   const dirt = pathWeight(x, z, village);
   return [
     base[0] + (DIRT_TINT[0] - base[0]) * dirt,
@@ -109,6 +121,8 @@ export interface TestWorld {
   terrain: HeightField;
   terrainChunks: TerrainChunks;
   forest: Forest;
+  boulders: Boulders;
+  biomes: BiomeMap;
   groundCover: GroundCover;
   village: VillagePlan;
   renderOrder: RenderOrder;
@@ -137,6 +151,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     flatZones: [{ ...VILLAGE.center, radius: VILLAGE.radius, blend: VILLAGE.blend }],
   });
   const village = planVillage(terrain, { seed, center: VILLAGE.center, radius: VILLAGE.radius });
+  const biomes = new BiomeMap(terrain, { seed, clearings: [{ ...VILLAGE.center, radius: VILLAGE.radius + 4 }] });
   const groundHeight = (x: number, z: number): number => terrain.heightAt(x, z);
 
   // --- Environment, camera, render quality ------------------------------
@@ -183,7 +198,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     terrain,
     createGroundMaterial(scene, rng.fork('ground'), DEFAULT_TERRAIN.size / 4),
     renderOrder,
-    (h, n, x, z) => terrainTint(h, n, x, z, village),
+    (h, n, x, z) => terrainTint(h, n, x, z, village, biomes),
   );
   terrainChunks.update(0, 0); // builds every chunk once, for the first frame
 
@@ -271,14 +286,45 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     Math.hypot(x - VILLAGE.center.x, z - VILLAGE.center.z) < VILLAGE.radius + 4;
   const trees = planTrees(terrain, {
     seed,
+    biomes,
     exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z),
   });
   const forest = new Forest(scene, trees, renderQuality);
+
+  // Boulders: mostly in the highland; not on paths, in the village, at crates or trunks.
+  const treeCells = new Map<string, { x: number; z: number }[]>();
+  for (const t of trees) {
+    const key = `${Math.floor(t.x / 4)}:${Math.floor(t.z / 4)}`;
+    treeCells.set(key, [...(treeCells.get(key) ?? []), t]);
+  }
+  const nearTree = (x: number, z: number): boolean => {
+    const cx = Math.floor(x / 4);
+    const cz = Math.floor(z / 4);
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        if (treeCells.get(`${cx + i}:${cz + j}`)?.some((t) => Math.hypot(t.x - x, t.z - z) < 2.5)) return true;
+      }
+    }
+    return false;
+  };
+  const boulderPlan = planBoulders(terrain, {
+    seed,
+    biomes,
+    exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z) || nearTree(x, z),
+  });
+  const boulders = new Boulders(scene, boulderPlan, renderQuality);
+  for (const b of boulderPlan) {
+    if (Math.abs(b.x) > WORLD_HALF_SIZE + 4 || Math.abs(b.z) > WORLD_HALF_SIZE + 4) continue;
+    const c = boulderCollider(b);
+    world.add(world.createEntity(), StaticBoxC, { min: vec3(c.minX, c.minY, c.minZ), max: vec3(c.maxX, c.maxY, c.maxZ) });
+    staticColliders++;
+  }
 
   // Grass and flowers, streamed around the camera; none on paths, in houses or the well.
   const houseFootprints = village.houses.map((house) => houseBounds(house));
   const groundCover = new GroundCover(scene, terrain, renderQuality, {
     seed,
+    biomes,
     mask: (x, z) => {
       for (const b of houseFootprints) {
         if (x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) return 0;
@@ -378,7 +424,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     })
     .addFrameSystem({
       name: 'forest-shadows',
-      update: () => forest.update(camera.camera.position.x, camera.camera.position.z),
+      update: () => {
+        forest.update(camera.camera.position.x, camera.camera.position.z);
+        boulders.update(camera.camera.position.x, camera.camera.position.z);
+      },
     })
     .addFrameSystem({
       name: 'terrain-lod',
@@ -396,6 +445,8 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     terrain,
     terrainChunks,
     forest,
+    boulders,
+    biomes,
     groundCover,
     village,
     renderOrder,
@@ -408,6 +459,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       keyboard.dispose();
       touch.dispose();
       forest.dispose();
+      boulders.dispose();
       groundCover.dispose();
       terrainChunks.dispose();
       renderQuality.dispose();

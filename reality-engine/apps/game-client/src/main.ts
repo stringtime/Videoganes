@@ -26,6 +26,8 @@ export interface RealityDebugApi {
     gpuTimer: boolean;
     houses: number;
     cameraDistance: number;
+    boulders: number;
+    biome: string;
     groundCover: { enabled: boolean; patches: number; drawn: number };
     terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
   } | null;
@@ -84,6 +86,12 @@ async function boot(): Promise<void> {
     previousAutoChange = lastAutoChange;
     lastAutoChange = `${arrow} ${change.to} · ${REASON_LABEL[change.reason]} ${change.p90Ms.toFixed(0)} ms @${seconds} s`;
   });
+  const BIOME_LABEL = { meadow: 'Wiese', forest: 'Wald', highland: 'Hochland' } as const;
+  const biomeLabel = (x: number, z: number): string => {
+    const w = world.biomes.at(x, z);
+    const pct = (v: number): string => `${Math.round(v * 100)} %`;
+    return `${BIOME_LABEL[world.biomes.dominant(x, z)]} (W ${pct(w.meadow)} · F ${pct(w.forest)} · H ${pct(w.highland)})`;
+  };
   runtime.events.on('frame:rendered', () => {
     if (!overlay.visible) return;
     const p = world.playerTransform().position;
@@ -96,6 +104,7 @@ async function boot(): Promise<void> {
       FPS: runtime.frameStats.fps().toFixed(0),
       'GPU-Zeit': gpuTimeLabel(),
       'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
+      Biom: biomeLabel(p.x, p.z),
       Gelände: `LOD ${world.terrainChunks.levelCounts.join('/')} · ${(world.terrainChunks.vertexCount / 1000).toFixed(1)} k Vert.`,
       'Gras (G)': world.groundCover.enabled
         ? `${world.groundCover.drawnCount.toLocaleString('de-DE')} Büschel · ${world.groundCover.patchCount} Kacheln`
@@ -164,6 +173,8 @@ async function boot(): Promise<void> {
       frontToBack: world.renderOrder.frontToBack,
       gpuTimer: gpuTimer.supported,
       houses: world.village.houses.length,
+      boulders: world.boulders.count,
+      biome: world.biomes.dominant(t.position.x, t.position.z),
       cameraDistance: world.camera.camera.radius,
       terrain: {
         chunks: world.terrainChunks.chunkCount,

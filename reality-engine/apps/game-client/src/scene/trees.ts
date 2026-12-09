@@ -3,12 +3,13 @@ import {
   CreateCylinder,
   CreateIcoSphere,
   Matrix,
-  Mesh,
+  type Mesh,
   VertexData,
   type Scene,
 } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
-import { distanceToTile, groupIntoTiles, type TreeInstance, type TreeKind } from '@reality/world-engine';
+import type { TreeInstance, TreeKind } from '@reality/world-engine';
+import { TiledInstances } from './tiledInstances.js';
 import { pbr } from './materials.js';
 
 /** Height of the trunk collider at scale 1 (m). */
@@ -70,80 +71,22 @@ export function treeMatrices(trees: readonly TreeInstance[]): Float32Array {
   return buffer;
 }
 
-interface ForestTile {
-  minX: number;
-  minZ: number;
-  size: number;
-  meshes: Mesh[];
-}
-
 /**
- * Instanced forest split into tiles. Each tile holds one thin-instanced mesh
- * per tree kind (own small geometry: thin-instance buffers live on the
- * geometry), so the camera frustum and far plane cull whole tiles. Only tiles
- * near the camera cast shadows – the shadow range ends at 60–120 m anyway.
+ * Instanced forest split into tiles: one thin-instanced mesh per tree kind
+ * per tile; only tiles near the camera cast shadows – the shadow range ends
+ * at 60–120 m anyway.
  */
-export class Forest {
-  readonly meshes: Mesh[] = [];
-  private readonly tiles: ForestTile[] = [];
-  private shadowTiles = 0;
-  /** Number of trees. */
-  readonly count: number;
-
-  constructor(
-    scene: Scene,
-    trees: readonly TreeInstance[],
-    private readonly renderQuality: RenderQuality,
-  ) {
-    this.count = trees.length;
-    const material = pbr(scene, 'tree', '#ffffff', 0.88);
-    const geometry = { conifer: treeGeometry(scene, 'conifer'), broadleaf: treeGeometry(scene, 'broadleaf') };
-    for (const tile of groupIntoTiles(trees, FOREST_TILE_SIZE)) {
-      const meshes: Mesh[] = [];
-      for (const kind of ['conifer', 'broadleaf'] as const) {
-        const kindTrees = tile.items.filter((t) => t.kind === kind);
-        if (kindTrees.length === 0) continue;
-        const mesh = new Mesh(`trees-${kind}-${tile.column}:${tile.row}`, scene);
-        geometry[kind].applyToMesh(mesh);
-        mesh.material = material;
-        mesh.isPickable = false;
-        mesh.receiveShadows = true;
-        mesh.thinInstanceSetBuffer('matrix', treeMatrices(kindTrees), 16, true);
-        mesh.thinInstanceRefreshBoundingInfo(false);
-        mesh.freezeWorldMatrix();
-        meshes.push(mesh);
-        this.meshes.push(mesh);
-      }
-      this.tiles.push({ minX: tile.minX, minZ: tile.minZ, size: tile.size, meshes });
-    }
-  }
-
-  get tileCount(): number {
-    return this.tiles.length;
-  }
-
-  /** Tiles currently casting shadows. */
-  get shadowTileCount(): number {
-    return this.shadowTiles;
-  }
-
-  /** Per frame: tiles within the shadow range of the camera cast shadows, the rest do not. */
-  update(cameraX: number, cameraZ: number): void {
-    const shadows = this.renderQuality.profile?.shadows;
-    const range = shadows?.enabled ? shadows.distance + SHADOW_MARGIN : -1;
-    let casting = 0;
-    for (const tile of this.tiles) {
-      const cast = distanceToTile(tile, cameraX, cameraZ) <= range;
-      if (cast) casting++;
-      for (const mesh of tile.meshes) {
-        if (cast) this.renderQuality.addShadowCaster(mesh);
-        else this.renderQuality.removeShadowCaster(mesh);
-      }
-    }
-    this.shadowTiles = casting;
-  }
-
-  dispose(): void {
-    for (const mesh of this.meshes) mesh.dispose();
+export class Forest extends TiledInstances<TreeInstance, TreeKind> {
+  constructor(scene: Scene, trees: readonly TreeInstance[], renderQuality: RenderQuality) {
+    super(scene, renderQuality, {
+      name: 'trees',
+      items: trees,
+      kinds: { conifer: treeGeometry(scene, 'conifer'), broadleaf: treeGeometry(scene, 'broadleaf') },
+      kindOf: (t) => t.kind,
+      matrices: treeMatrices,
+      material: pbr(scene, 'tree', '#ffffff', 0.88),
+      tileSize: FOREST_TILE_SIZE,
+      shadowMargin: SHADOW_MARGIN,
+    });
   }
 }

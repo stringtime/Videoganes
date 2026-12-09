@@ -25,6 +25,8 @@ declare global {
         gpuTimer: boolean;
         houses: number;
         cameraDistance: number;
+        boulders: number;
+        biome: string;
         groundCover: { enabled: boolean; patches: number; drawn: number };
         terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
       } | null;

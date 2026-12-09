@@ -1,5 +1,6 @@
 import { hashString, type Seed } from '@reality/engine-core';
 import { createNoise2D, fbm, smoothstep, type HeightField } from '@reality/terrain-engine';
+import { BiomeMap } from './biomes.js';
 
 export type GroundCoverKind = 'grass' | 'flowers';
 
@@ -38,13 +39,15 @@ export interface GroundCoverOptions {
   maxHeight: number;
   /** 0 … 1 multiplier on the density at (x, z): 0 on roads, under houses, … */
   mask?: (x: number, z: number) => number;
+  /** Biome map to follow; default: one from the seed. */
+  biomes?: BiomeMap;
 }
 
 export const DEFAULT_GROUND_COVER: Omit<GroundCoverOptions, 'seed'> = Object.freeze({
   cellSize: 0.55,
   minNormalY: 0.8,
-  fadeStartHeight: 12,
-  maxHeight: 20,
+  fadeStartHeight: 16,
+  maxHeight: 24,
 });
 
 /** 32-bit integer mix (lowbias32): exact on every JS engine. */
@@ -73,8 +76,7 @@ export function planGroundCover(
   const o: GroundCoverOptions = { ...DEFAULT_GROUND_COVER, ...options };
   if (!(o.cellSize > 0)) throw new RangeError(`cellSize must be > 0, got ${o.cellSize}`);
   const seedHash = hashString(`${String(o.seed)}:ground-cover`);
-  // Same forest pattern as planTrees: less grass on the forest floor.
-  const forest = createNoise2D(`${String(o.seed)}:vegetation:forest`);
+  const biomes = o.biomes ?? new BiomeMap(terrain, { seed: o.seed });
   const meadow = createNoise2D(`${String(o.seed)}:ground-cover:meadow`);
   const flowers = createNoise2D(`${String(o.seed)}:ground-cover:flowers`);
   const half = terrain.size / 2;
@@ -110,14 +112,16 @@ export function planGroundCover(
       if (mask <= 0) continue;
 
       const lush = smoothstep(-0.35, 0.3, fbm(meadow, x * 0.045, z * 0.045, { octaves: 2 }));
-      const forestFloor = smoothstep(-0.15, 0.25, fbm(forest, x * 0.012, z * 0.012, { octaves: 3 }));
+      // Full meadow, a thin forest floor, patchy dry highland grass.
+      const biome = biomes.at(x, z);
       const altitude = smoothstep(o.fadeStartHeight, o.maxHeight, y);
       const steep = smoothstep(0.95, o.minNormalY, normalY);
-      const density = (0.35 + 0.65 * lush) * (1 - 0.55 * forestFloor) * (1 - altitude) * (1 - 0.6 * steep) * mask;
+      const cover = biome.meadow + 0.4 * biome.forest + 0.55 * biome.highland;
+      const density = (0.35 + 0.65 * lush) * cover * (1 - altitude) * (1 - 0.6 * steep) * mask;
       if (keep >= density) continue;
 
       const flowerPatch = smoothstep(0.05, 0.35, fbm(flowers, x * 0.06, z * 0.06, { octaves: 2 }));
-      const flowerChance = (0.015 + 0.35 * flowerPatch) * lush * (1 - forestFloor) * (1 - steep);
+      const flowerChance = (0.015 + 0.35 * flowerPatch) * lush * biome.meadow * (1 - steep);
       const kind: GroundCoverKind = kindU < flowerChance ? 'flowers' : 'grass';
       out.push({
         kind,
@@ -127,7 +131,7 @@ export function planGroundCover(
         yaw: yawU * Math.PI * 2,
         scale: (0.7 + 0.6 * sizeU) * (0.75 + 0.25 * lush),
         rank,
-        dry: Math.min(1, 0.6 * (1 - lush) + 0.7 * steep + 0.8 * altitude),
+        dry: Math.min(1, 0.6 * (1 - lush) + 0.7 * steep + 0.8 * altitude + 0.9 * biome.highland),
       });
     }
   }

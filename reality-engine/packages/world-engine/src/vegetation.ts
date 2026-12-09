@@ -1,5 +1,6 @@
 import type { Seed } from '@reality/engine-core';
-import { createNoise2D, fbm, smoothstep, type HeightField } from '@reality/terrain-engine';
+import { smoothstep, type HeightField } from '@reality/terrain-engine';
+import { BiomeMap } from './biomes.js';
 import { scatterPoints } from './scatter.js';
 
 export type TreeKind = 'conifer' | 'broadleaf';
@@ -27,6 +28,8 @@ export interface VegetationOptions {
   minNormalY: number;
   /** Extra exclusion (roads, buildings, props). */
   exclude?: (x: number, z: number) => boolean;
+  /** Biome map to follow; default: one from the seed with the same clearing. */
+  biomes?: BiomeMap;
 }
 
 export const DEFAULT_VEGETATION: Omit<VegetationOptions, 'seed'> = Object.freeze({
@@ -37,24 +40,23 @@ export const DEFAULT_VEGETATION: Omit<VegetationOptions, 'seed'> = Object.freeze
 });
 
 /**
- * Plans tree placement on a terrain: forest patches from low-frequency noise,
- * thinning toward the clearing, no trees on steep slopes or above the tree
- * line; conifers dominate with altitude. Deterministic for a seed.
+ * Plans tree placement on a terrain following the biome map: dense in forest,
+ * scattered on meadows, sparse conifers in the highland; none in the clearing,
+ * on steep slopes or above the tree line. Deterministic for a seed.
  */
 export function planTrees(
   terrain: HeightField,
   options: Partial<Omit<VegetationOptions, 'seed'>> & { seed: Seed },
 ): TreeInstance[] {
   const o: VegetationOptions = { ...DEFAULT_VEGETATION, ...options };
-  const forest = createNoise2D(`${String(o.seed)}:vegetation:forest`);
+  const biomes = o.biomes ?? new BiomeMap(terrain, { seed: o.seed, clearingRadius: o.clearingRadius });
   const half = terrain.size / 2 - o.cellSize;
   const points = scatterPoints({ seed: `${String(o.seed)}:vegetation:trees`, halfSize: half, cellSize: o.cellSize }, (x, z) => {
-    const distance = Math.sqrt(x * x + z * z);
-    if (distance < o.clearingRadius) return 0;
+    if (Math.sqrt(x * x + z * z) < o.clearingRadius) return 0;
     if (o.exclude?.(x, z)) return 0;
-    const patches = smoothstep(-0.15, 0.25, fbm(forest, x * 0.012, z * 0.012, { octaves: 3 }));
-    const edge = smoothstep(o.clearingRadius, o.clearingRadius + 25, distance);
-    return 0.08 + 0.82 * patches * edge;
+    // Scattered trees on meadows, dense forest, sparse conifers in the highland.
+    const w = biomes.at(x, z);
+    return 0.06 * w.meadow + 0.9 * w.forest + 0.2 * w.highland;
   });
 
   const trees: TreeInstance[] = [];
@@ -62,7 +64,7 @@ export function planTrees(
     const y = terrain.heightAt(p.x, p.z);
     if (y > o.treeLine) continue;
     if (terrain.normalAt(p.x, p.z)[1] < o.minNormalY) continue;
-    const coniferChance = smoothstep(2, 18, y) * 0.7 + 0.25;
+    const coniferChance = Math.min(1, smoothstep(2, 18, y) * 0.7 + 0.25 + 0.5 * biomes.at(p.x, p.z).highland);
     trees.push({
       kind: p.u < coniferChance ? 'conifer' : 'broadleaf',
       x: p.x,

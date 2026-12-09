@@ -1,7 +1,7 @@
 import { Mesh, VertexData, type PBRMaterial, type Scene } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
 import type { HeightField } from '@reality/terrain-engine';
-import { distanceToTile, planGroundCover, type GroundCoverKind, type Rect } from '@reality/world-engine';
+import { distanceToTile, planGroundCover, type BiomeMap, type GroundCoverKind, type Rect } from '@reality/world-engine';
 import { pbr } from './materials.js';
 import { flowerClumpGeometry, grassClumpGeometry, groundCoverBuffers, visibleCount } from './groundCoverGeometry.js';
 import type { MeshData } from './villageGeometry.js';
@@ -31,6 +31,7 @@ function vertexData(mesh: MeshData): VertexData {
 
 export interface GroundCoverOptions {
   seed: string;
+  biomes: BiomeMap;
   /** 0 … 1 density multiplier: 0 on roads, under houses, … */
   mask: (x: number, z: number) => number;
 }
@@ -128,7 +129,7 @@ export class GroundCover {
   private buildPatch(column: number, row: number): void {
     const size = GROUND_COVER_TILE_SIZE;
     const rect: Rect = { minX: column * size, minZ: row * size, maxX: (column + 1) * size, maxZ: (row + 1) * size };
-    const instances = planGroundCover(this.terrain, rect, { seed: this.options.seed, mask: this.options.mask });
+    const instances = planGroundCover(this.terrain, rect, { seed: this.options.seed, mask: this.options.mask, biomes: this.options.biomes });
     const patch: Patch = { column, row, minX: rect.minX, minZ: rect.minZ, size, meshes: [] };
     for (const kind of ['grass', 'flowers'] as const) {
       const list = instances.filter((g) => g.kind === kind);

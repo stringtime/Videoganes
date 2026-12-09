@@ -34,6 +34,8 @@ type Snapshot = {
   gpuTimer: boolean;
   houses: number;
   cameraDistance: number;
+  boulders: number;
+  biome: string;
   groundCover: { enabled: boolean; patches: number; drawn: number };
   terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
 };
@@ -82,6 +84,9 @@ test.describe('Milestone 1 – test world', () => {
     expect(first.entities).toBeGreaterThan(200);
     expect(first.trees).toBeGreaterThan(300);
     expect(first.houses).toBeGreaterThanOrEqual(8);
+    // Biomes: the spawn clearing is meadow; boulders lie mostly in the rocky highland.
+    expect(first.biome).toBe('meadow');
+    expect(first.boulders).toBeGreaterThan(200);
     // Terrain: 6×6 chunks, full detail near the camera, coarser far away.
     expect(first.terrain.chunks).toBe(36);
     expect(first.terrain.levels.reduce((a, b) => a + b, 0)).toBe(36);

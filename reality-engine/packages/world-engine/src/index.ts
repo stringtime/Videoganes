@@ -27,3 +27,5 @@ export {
   type GroundCoverOptions,
   type Rect,
 } from './groundCover.js';
+export { BiomeMap, DEFAULT_BIOMES, type Biome, type BiomeOptions, type BiomeWeights } from './biomes.js';
+export { DEFAULT_BOULDERS, planBoulders, type BoulderInstance, type BoulderOptions } from './boulders.js';

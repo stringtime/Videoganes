@@ -63,7 +63,10 @@ Wechsel mit Zeitpunkt („@37 s“), damit sich Probe-Versuche von echter Überl
 | Gras und Blumen (`planGroundCover`): globales Zellraster → jede Kachelung liefert dieselben Büschel; Wiesenflecken, weniger im Wald, keine an steilen Hängen/in der Höhe, trockener Farbton an Hängen | ✅ |
 | Bodenbewuchs in 16-m-Kacheln um die Kamera nachgeladen (max. 2 Kacheln/Frame, ≈ 1 ms je Kachel), Thin Instances, keine Schatten; Reichweite/Dichte je Stufe (low 20 m/45 %, medium 30 m/70 %, high 45 m, ultra 60 m); zum Rand hin weich ausgedünnt statt Aufploppen | ✅ |
 | Taste G / Touch-Knopf „Gras“ schaltet den Bewuchs zum Vergleich ab; Overlay zeigt Büschel und Kacheln | ✅ |
-| Biome | offen |
+| Biom-Karte (`BiomeMap`): Wiese, Wald, Hochland als Anteile (Summe 1) aus Höhe + Rauschen; Hochland auch als Felsflecken auf Hügeln; Spawn und Dorf sind Lichtungen (Wiese) | ✅ |
+| Biome steuern Bäume (dicht im Wald, vereinzelt auf Wiesen, wenige Nadelbäume im Hochland), Gras (dünn im Wald, trocken im Hochland, Blumen nur auf Wiesen) und die Bodenfarbe (dunkler Waldboden, ockerfarbenes Hochland) | ✅ |
+| Felsbrocken (`planBoulders`): vor allem im Hochland, viele kleine, einige große; verbeultes Ikosaeder, hart schattiert; 48-m-Kacheln mit Thin Instances, Schatten nur nah; Box-Kollision im Spielbereich | ✅ |
+| Wald und Felsen teilen sich die Kachel-/Schattenlogik (`TiledInstances`) | ✅ |
 | Dorf aus Seed (`planVillage`): zwei Straßen mit Platz und Brunnen, 8–24 Häuser (bei Standard-Seed 9), Türen zur Straße, ohne Überlappung | ✅ |
 | Gelände unter dem Dorf eingeebnet (`flatZones`, weicher Übergang); Erdweg vom Spawn ins Dorf; Bäume und Kisten ausgespart | ✅ |
 | Dorf als ein Mesh (ein Draw Call, Vertex-Farben); Box-Kollision je Haus und am Brunnen | ✅ |
@@ -84,6 +87,10 @@ Gelände-LOD: am Spawn 16,4 k statt 58 k Vertices; im Container unverändert ≈
 Das Höhenfeld selbst wird weiter beim Start ganz erzeugt (≈ 58 k Werte); gestreamt wird nur das Render-Mesh. Für eine größere Welt
 muss als Nächstes auch das Höhenfeld chunkweise entstehen. Bäume weit weg stehen auf dem feinen Höhenfeld, das grobe Mesh kann dort
 leicht darüber oder darunter liegen (nur in großer Entfernung sichtbar).
+Biome: Übergänge nur weich überblendet, keine eigenen Grenzobjekte; Felsen haben eine einzige Grundform (Vielfalt durch
+Größe/Drehung/Streckung); die Kamera fährt durch Felsen (Kamera-Kollision nur mit Häusern und Brunnen); Gras wächst
+auch unter Felsen (vom Fels verdeckt). Der Spielbereich (±100 m) ist flach (−8 … +6 m), das „Hochland“ dort sind
+Felsflecken auf Hügeln; echtes Höhen-Hochland liegt im Bergkranz außerhalb.
 Bäume: noch kein LOD; die Kamera kann durch Kronen und Stämme fahren (bewusst: Kamera-Kollision nur mit Häusern und Brunnen, sonst springt sie im Wald); Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
 
 **Wald-Performance:** Die erste Fassung (ein Mesh je Baumteil über die ganze Welt) kostete auf echter Hardware
@@ -113,7 +120,7 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
-1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden, ✅ Gras und Blumen (gestreamt), ✅ Gelände-Chunks mit LOD; offen: Biome, Höhenfeld chunkweise erzeugen (größere Welt).
+1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden, ✅ Gras und Blumen (gestreamt), ✅ Gelände-Chunks mit LOD, ✅ Biome (Wiese, Wald, Hochland) mit Felsbrocken; offen: Höhenfeld chunkweise erzeugen (größere Welt).
 2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.
