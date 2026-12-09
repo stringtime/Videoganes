@@ -44,6 +44,7 @@ import {
 } from '@reality/web-runtime';
 import { createGroundMaterial, pbr } from './materials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
+import { GroundCover } from './groundCover.js';
 import { createVillage } from './village.js';
 import {
   TOUCH_STICK_X,
@@ -107,6 +108,7 @@ export interface TestWorld {
   environment: DaylightEnvironment;
   terrain: HeightField;
   forest: Forest;
+  groundCover: GroundCover;
   village: VillagePlan;
   renderOrder: RenderOrder;
   /** On-screen controls for touch devices (stick, jump, toolbar). */
@@ -277,6 +279,19 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z),
   });
   const forest = new Forest(scene, trees, renderQuality);
+
+  // Grass and flowers, streamed around the camera; none on paths, in houses or the well.
+  const houseFootprints = village.houses.map((house) => houseBounds(house));
+  const groundCover = new GroundCover(scene, terrain, renderQuality, {
+    seed,
+    mask: (x, z) => {
+      for (const b of houseFootprints) {
+        if (x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) return 0;
+      }
+      if (Math.hypot(x - village.well.x, z - village.well.z) < village.well.radius + 0.4) return 0;
+      return 1 - pathWeight(x, z, village);
+    },
+  });
   for (const t of trees) {
     // Trunk colliders only where the player can go.
     if (Math.abs(t.x) > WORLD_HALF_SIZE + 2 || Math.abs(t.z) > WORLD_HALF_SIZE + 2) continue;
@@ -369,6 +384,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     .addFrameSystem({
       name: 'forest-shadows',
       update: () => forest.update(camera.camera.position.x, camera.camera.position.z),
+    })
+    .addFrameSystem({
+      name: 'ground-cover',
+      update: () => groundCover.update(camera.camera.position.x, camera.camera.position.z),
     });
 
   return {
@@ -377,6 +396,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     environment,
     terrain,
     forest,
+    groundCover,
     village,
     renderOrder,
     touch,
@@ -388,6 +408,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       keyboard.dispose();
       touch.dispose();
       forest.dispose();
+      groundCover.dispose();
       renderQuality.dispose();
       environment.dispose();
       camera.dispose();

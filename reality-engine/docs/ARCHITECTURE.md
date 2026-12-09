@@ -21,7 +21,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
    ├── @reality/shared-game-logic  Spielregeln (Charakterbewegung, Kollision) – Client UND Server
-   ├── @reality/world-engine       Weltplanung aus Seed: Vegetation, Dorf (später Biome) – Client UND Server
+   ├── @reality/world-engine       Weltplanung aus Seed: Vegetation, Bodenbewuchs, Dorf (später Biome) – Client UND Server
    ├── @reality/terrain-engine     Gelände aus Seed: Rauschen, Höhenfeld, Mesh-Daten – Client UND Server
    │        │
    └────────┴── @reality/engine-core  ECS, Fixed-Step-Loop, Events, Mathe, Seeds, Diagnose, Qualitätslogik
@@ -38,7 +38,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
 | `RenderOrder`, `GpuTimer` (in web-runtime) | implementiert | Opaque-Sortierung vorne → hinten mit Ebenen (Gelände, Himmel zuletzt); GPU-Zeit pro Frame über Timestamp-/Timer-Queries | – |
-| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen), `groupIntoTiles`/`distanceToTile` (Kacheln für Culling und Streaming), `planVillage`/`houseBounds` (Häuser an zwei Straßen, Brunnen; Höhe aus dem Gelände); geplant: Biome, Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
+| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen), `groupIntoTiles`/`distanceToTile` (Kacheln für Culling und Streaming), `planVillage`/`houseBounds` (Häuser an zwei Straßen, Brunnen; Höhe aus dem Gelände), `planGroundCover` (Gras/Blumen je Rechteck, kachelunabhängig); geplant: Biome, Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
 | `packages/character-engine`, `animation` | geplant (Phase 3) | Character DNA, Animation | – |
 | `packages/npc-intelligence` | geplant | Behavior Trees, Utility AI, Tagesabläufe | engine-core |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |

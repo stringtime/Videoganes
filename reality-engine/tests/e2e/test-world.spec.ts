@@ -34,6 +34,7 @@ type Snapshot = {
   gpuTimer: boolean;
   houses: number;
   cameraDistance: number;
+  groundCover: { enabled: boolean; patches: number; drawn: number };
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -214,6 +215,41 @@ test.describe('Milestone 1 – test world', () => {
     const s = await snapshot(page);
     expect(s.player.z).toBeGreaterThan(12.5);
     expect(s.player.z).toBeLessThanOrEqual(14 - 0.6 - 0.4 + 1e-6);
+    expect(errors).toEqual([]);
+  });
+
+  test('ground cover: grass around the camera scales with the tier, G switches it off and on', async ({ page }) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=medium');
+    await page.locator('#render-canvas').focus();
+    const settle = async (): Promise<Snapshot> => {
+      const f = (await snapshot(page)).frames;
+      await page.waitForFunction((f0) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f0 + 25, f);
+      return snapshot(page);
+    };
+    const medium = await settle();
+    expect(medium.groundCover.enabled).toBe(true);
+    expect(medium.groundCover.patches).toBeGreaterThan(8);
+    expect(medium.groundCover.drawn).toBeGreaterThan(1500);
+
+    await page.keyboard.press('KeyQ'); // high: wider range, full density
+    const high = await settle();
+    expect(high.tier).toBe('high');
+    expect(high.groundCover.drawn).toBeGreaterThan(medium.groundCover.drawn);
+
+    await page.keyboard.press('KeyQ');
+    await page.keyboard.press('KeyQ'); // ultra → low
+    const low = await settle();
+    expect(low.tier).toBe('low');
+    expect(low.groundCover.drawn).toBeGreaterThan(0);
+    expect(low.groundCover.drawn).toBeLessThan(medium.groundCover.drawn);
+
+    await page.keyboard.press('KeyG');
+    const off = await settle();
+    expect(off.groundCover).toEqual({ enabled: false, patches: 0, drawn: 0 });
+    await page.keyboard.press('KeyG');
+    const on = await settle();
+    expect(on.groundCover.enabled).toBe(true);
+    expect(on.groundCover.drawn).toBe(low.groundCover.drawn); // rebuilt identically from the seed
     expect(errors).toEqual([]);
   });
 

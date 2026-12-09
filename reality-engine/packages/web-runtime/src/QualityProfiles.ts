@@ -14,6 +14,8 @@ export interface QualityProfile {
   bloom: boolean;
   /** Camera far plane / view distance in meters. */
   viewDistance: number;
+  /** Grass and flowers: drawn up to `distance` (m) around the player, `density` 0 … 1 of the planned clumps. */
+  groundCover: { distance: number; density: number };
 }
 
 export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = Object.freeze({
@@ -26,6 +28,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     fxaa: true,
     bloom: false,
     viewDistance: 150,
+    groundCover: { distance: 20, density: 0.45 },
   },
   medium: {
     tier: 'medium',
@@ -36,6 +39,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     fxaa: true,
     bloom: false,
     viewDistance: 220,
+    groundCover: { distance: 30, density: 0.7 },
   },
   high: {
     tier: 'high',
@@ -46,6 +50,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     fxaa: false,
     bloom: true,
     viewDistance: 300,
+    groundCover: { distance: 45, density: 1 },
   },
   ultra: {
     tier: 'ultra',
@@ -56,6 +61,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     fxaa: false,
     bloom: true,
     viewDistance: 400,
+    groundCover: { distance: 60, density: 1 },
   },
 });
 

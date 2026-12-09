@@ -25,6 +25,7 @@ declare global {
         gpuTimer: boolean;
         houses: number;
         cameraDistance: number;
+        groundCover: { enabled: boolean; patches: number; drawn: number };
       } | null;
     };
   }

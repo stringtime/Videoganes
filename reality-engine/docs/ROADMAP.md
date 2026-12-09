@@ -60,7 +60,10 @@ Wechsel mit Zeitpunkt („@37 s“), damit sich Probe-Versuche von echter Überl
 | Paket `@reality/world-engine`: Baumplanung aus Seed (Waldflecken, Baumgrenze, Hangneigung, Ausschlusszonen) | ✅ |
 | Wald: ~1 650 Bäume (Nadel/Laub) als Thin Instances, Stamm-Kollision im Spielbereich | ✅ |
 | Wald in 48-m-Kacheln (Sichtkegel-Culling, je Kachel ein Draw Call pro Baumart); Schatten nur von Kacheln im Schattenbereich | ✅ |
-| Biome, Gras/Bodenbewuchs | offen |
+| Gras und Blumen (`planGroundCover`): globales Zellraster → jede Kachelung liefert dieselben Büschel; Wiesenflecken, weniger im Wald, keine an steilen Hängen/in der Höhe, trockener Farbton an Hängen | ✅ |
+| Bodenbewuchs in 16-m-Kacheln um die Kamera nachgeladen (max. 2 Kacheln/Frame, ≈ 1 ms je Kachel), Thin Instances, keine Schatten; Reichweite/Dichte je Stufe (low 20 m/45 %, medium 30 m/70 %, high 45 m, ultra 60 m); zum Rand hin weich ausgedünnt statt Aufploppen | ✅ |
+| Taste G / Touch-Knopf „Gras“ schaltet den Bewuchs zum Vergleich ab; Overlay zeigt Büschel und Kacheln | ✅ |
+| Biome | offen |
 | Dorf aus Seed (`planVillage`): zwei Straßen mit Platz und Brunnen, 8–24 Häuser (bei Standard-Seed 9), Türen zur Straße, ohne Überlappung | ✅ |
 | Gelände unter dem Dorf eingeebnet (`flatZones`, weicher Übergang); Erdweg vom Spawn ins Dorf; Bäume und Kisten ausgespart | ✅ |
 | Dorf als ein Mesh (ein Draw Call, Vertex-Farben); Box-Kollision je Haus und am Brunnen | ✅ |
@@ -72,6 +75,9 @@ Mesh (58 000 Vertices) ohne LOD und wird immer ganz gezeichnet; auf Stufe low (o
 lesbar – Vertex-Tönung an Hängen und in der Höhe hilft nur teilweise.
 Dorf: Häuser sind geschlossene Blöcke (keine Innenräume, Türen sind nur Farbflächen); alle Häuser achsparallel;
 Wegeführung nur als Bodentönung, kein eigenes Mesh. Messung der Dorf-Kosten auf echter GPU steht aus.
+Gras: kein Wind (bräuchte eigenen Vertex-Shader für WebGL und WebGPU; WGSL lässt sich im Container nicht prüfen);
+Ausdünnung pro Kachel, daher leichte Dichtesprünge an Kachelgrenzen im Randbereich; die Figur drückt das Gras nicht nieder.
+Kosten im Software-Renderer des Containers (medium, Spawn): 232 → 292 ms/Frame mit Gras (+26 %); echte GPU: Messung mit G steht aus.
 Bäume: noch kein LOD; die Kamera kann durch Kronen und Stämme fahren (bewusst: Kamera-Kollision nur mit Häusern und Brunnen, sonst springt sie im Wald); Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
 
 **Wald-Performance:** Die erste Fassung (ein Mesh je Baumteil über die ganze Welt) kostete auf echter Hardware
@@ -101,7 +107,7 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
-1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden; offen: Biome/Bodenbewuchs, Chunk-Streaming, LOD.
+1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden, ✅ Gras und Blumen (gestreamt); offen: Biome, Chunk-Streaming des Geländes, LOD.
 2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.

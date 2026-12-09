@@ -26,6 +26,7 @@ export interface RealityDebugApi {
     gpuTimer: boolean;
     houses: number;
     cameraDistance: number;
+    groundCover: { enabled: boolean; patches: number; drawn: number };
   } | null;
 }
 
@@ -94,6 +95,9 @@ async function boot(): Promise<void> {
       FPS: runtime.frameStats.fps().toFixed(0),
       'GPU-Zeit': gpuTimeLabel(),
       'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
+      'Gras (G)': world.groundCover.enabled
+        ? `${world.groundCover.drawnCount.toLocaleString('de-DE')} Büschel · ${world.groundCover.patchCount} Kacheln`
+        : 'aus',
       'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,
       'Aktive Meshes': String(runtime.scene.getActiveMeshes().length),
       'Sim-Tick': String(runtime.core.clock.tick),
@@ -112,9 +116,16 @@ async function boot(): Promise<void> {
     orderButton.textContent = orderLabel();
   };
   const orderLabel = (): string => `Reihenfolge: ${world.renderOrder.frontToBack ? 'v→h' : 'Material'}`;
+  // Diagnostic A/B switch for grass and flowers (compare FPS / GPU-Zeit).
+  const toggleGroundCover = (): void => {
+    world.groundCover.setEnabled(!world.groundCover.enabled);
+    grassButton.textContent = grassLabel();
+  };
+  const grassLabel = (): string => `Gras: ${world.groundCover.enabled ? 'an' : 'aus'}`;
 
   const qualityButton = world.touch.addButton(`Qualität: ${runtime.quality.tier}`, cycleQuality);
   const orderButton = world.touch.addButton(orderLabel(), toggleDrawOrder);
+  const grassButton = world.touch.addButton(grassLabel(), toggleGroundCover);
   world.touch.addButton('Diagnose', () => (overlay.visible = !overlay.visible));
   runtime.events.on('quality:changed', ({ tier }) => (qualityButton.textContent = `Qualität: ${tier}`));
 
@@ -124,6 +135,8 @@ async function boot(): Promise<void> {
       overlay.visible = !overlay.visible;
     } else if (event.code === 'KeyO' && !event.repeat) {
       toggleDrawOrder();
+    } else if (event.code === 'KeyG' && !event.repeat) {
+      toggleGroundCover();
     } else if (event.code === 'KeyQ' && !event.repeat) {
       cycleQuality();
     }
@@ -150,6 +163,7 @@ async function boot(): Promise<void> {
       gpuTimer: gpuTimer.supported,
       houses: world.village.houses.length,
       cameraDistance: world.camera.camera.radius,
+      groundCover: { enabled: world.groundCover.enabled, patches: world.groundCover.patchCount, drawn: world.groundCover.drawnCount },
     };
   };
 

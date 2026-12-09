@@ -19,3 +19,11 @@ export {
   type VillageOptions,
   type VillagePlan,
 } from './village.js';
+export {
+  DEFAULT_GROUND_COVER,
+  planGroundCover,
+  type GroundCoverInstance,
+  type GroundCoverKind,
+  type GroundCoverOptions,
+  type Rect,
+} from './groundCover.js';
