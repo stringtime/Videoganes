@@ -5,5 +5,6 @@ export {
   DEFAULT_TERRAIN,
   createTerrainHeightFunction,
   generateTerrain,
+  type FlatZone,
   type TerrainOptions,
 } from './terrainGenerator.js';

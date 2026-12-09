@@ -120,3 +120,42 @@ function referenceGroundCross(): number {
   const [a, b, c] = [1 + n, 1, 0].map(pos);
   return (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]);
 }
+
+describe('flat zones', () => {
+  const zone = { x: 0, z: 76, radius: 24, blend: 14 };
+  const plain = generateTerrain({ seed: 'zones' });
+  const leveled = generateTerrain({ seed: 'zones', flatZones: [zone] });
+
+  it('levels the zone to one height (the drawn mesh included)', () => {
+    const level = leveled.heightAt(zone.x, zone.z);
+    const inner = zone.radius - DEFAULT_TERRAIN.spacing * Math.SQRT2;
+    for (let a = 0; a < 16; a++) {
+      const angle = (a / 16) * Math.PI * 2;
+      for (const r of [0, inner / 2, inner]) {
+        expect(leveled.heightAt(zone.x + Math.cos(angle) * r, zone.z + Math.sin(angle) * r)).toBeCloseTo(level, 9);
+      }
+    }
+  });
+
+  it('defaults the level to the mean natural height inside the radius', () => {
+    let sum = 0;
+    let n = 0;
+    for (let dz = -zone.radius; dz <= zone.radius; dz += 2) {
+      for (let dx = -zone.radius; dx <= zone.radius; dx += 2) {
+        if (dx * dx + dz * dz > zone.radius * zone.radius) continue;
+        sum += plain.heightAt(zone.x + dx, zone.z + dz);
+        n++;
+      }
+    }
+    // Sampled from the mesh here, from the exact function in the generator: close, not identical.
+    expect(leveled.heightAt(zone.x, zone.z)).toBeCloseTo(sum / n, 1);
+  });
+
+  it('leaves the terrain beyond radius + blend unchanged and honors an explicit height', () => {
+    for (const [x, z] of [[0, 20], [60, 76], [-40, 140]] as const) {
+      expect(leveled.heightAt(x, z)).toBe(plain.heightAt(x, z));
+    }
+    const fixed = generateTerrain({ seed: 'zones', flatZones: [{ ...zone, height: 3 }] });
+    expect(fixed.heightAt(zone.x, zone.z)).toBe(3);
+  });
+});

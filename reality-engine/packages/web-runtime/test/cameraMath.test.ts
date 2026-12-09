@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { angleDelta } from '@reality/engine-core';
-import { arcAlphaToYaw, arcOffset, clampBetaAboveGround, yawToArcAlpha } from '../src/cameraMath.js';
+import { arcAlphaToYaw, arcOffset, clampBetaAboveGround, nextCameraRadius, yawToArcAlpha } from '../src/cameraMath.js';
 
 describe('camera math', () => {
   it('camera at -Z (alpha = -PI/2) looks toward +Z (yaw 0)', () => {
@@ -36,5 +36,29 @@ describe('clampBetaAboveGround', () => {
 
   it('never goes below the minimum pitch', () => {
     expect(clampBetaAboveGround(target, alpha, 1.4, 9, () => 50, 0.6, 0.25)).toBe(0.25);
+  });
+});
+
+describe('nextCameraRadius', () => {
+  it('snaps in front of an obstacle at once', () => {
+    expect(nextCameraRadius(9, 9, 4, 1 / 60)).toBeCloseTo(3.7, 12);
+    expect(nextCameraRadius(9, 9, 0.2, 1 / 60)).toBe(0.6); // never closer than minRadius
+  });
+
+  it('eases back out without overshooting once the view is clear', () => {
+    let r = 3.7;
+    let previous = r;
+    for (let frame = 0; frame < 240; frame++) {
+      r = nextCameraRadius(r, 9, null, 1 / 60);
+      expect(r).toBeGreaterThanOrEqual(previous);
+      expect(r).toBeLessThanOrEqual(9);
+      previous = r;
+    }
+    expect(r).toBeCloseTo(9, 2);
+  });
+
+  it('keeps the preferred radius when an obstacle lies beyond it', () => {
+    expect(nextCameraRadius(9, 9, 20, 1 / 60)).toBe(9);
+    expect(nextCameraRadius(9, 9, null, 1 / 60)).toBe(9);
   });
 });

@@ -18,6 +18,7 @@ export {
   type Vec3,
 } from './math/Vec3.js';
 export { Random, hashString, type Seed } from './math/Random.js';
+export { rayAabbDistance } from './math/ray.js';
 export { FrameStats } from './diagnostics/FrameStats.js';
 export {
   QualityController,

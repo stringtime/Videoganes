@@ -9,13 +9,14 @@ import {
   VertexData,
 } from '@reality/web-runtime/babylon';
 import { DEFAULT_TERRAIN, buildTerrainMeshData, generateTerrain, type HeightField } from '@reality/terrain-engine';
-import { planTrees } from '@reality/world-engine';
+import { houseBounds, planTrees, planVillage, type VillagePlan } from '@reality/world-engine';
 import {
   PreviousTransformC,
   Random,
   TransformC,
   createTransform,
   createTransformSnapshotSystem,
+  rayAabbDistance,
   vec3,
   type Entity,
   type Transform,
@@ -43,6 +44,7 @@ import {
 } from '@reality/web-runtime';
 import { createGroundMaterial, pbr } from './materials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
+import { createVillage } from './village.js';
 import {
   TOUCH_STICK_X,
   TOUCH_STICK_Y,
@@ -52,15 +54,48 @@ import {
 
 /** Playable area: ±WORLD_HALF_SIZE on X and Z. The terrain extends further to the horizon. */
 export const WORLD_HALF_SIZE = 100;
+/** Village north of the spawn, at the end of the road through the gate. */
+const VILLAGE = { center: { x: 0, z: 70 }, radius: 30, blend: 14 } as const;
+/** Half width of the dirt road from the gate to the village. */
+const ROAD_HALF_WIDTH = 2.5;
+/** Grass albedo × this ≈ packed dirt (#8a6a48 over the #5d7a3a grass base, linear). */
+const DIRT_TINT = [2.3, 0.74, 1.5] as const;
+
+/** 0 … 1: how much of a dirt path lies at (x, z) — road, village streets, plaza (1 m soft edge). */
+function pathWeight(x: number, z: number, village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>): number {
+  const edge = (distanceInside: number): number => Math.min(1, Math.max(0, distanceInside + 0.5));
+  const { center, radius, streetWidth, plazaSize } = village;
+  const dx = x - center.x;
+  const dz = z - center.z;
+  const inVillage = edge(radius - 2 - Math.hypot(dx, dz));
+  const streets = Math.max(edge(streetWidth / 2 - Math.abs(dx)), edge(streetWidth / 2 - Math.abs(dz)));
+  const plaza = Math.min(edge(plazaSize / 2 - Math.abs(dx)), edge(plazaSize / 2 - Math.abs(dz)));
+  const road = Math.min(edge(ROAD_HALF_WIDTH - Math.abs(x)), edge(z - 22), edge(center.z - z));
+  return Math.max(road, inVillage * Math.max(streets, plaza));
+}
+
 /**
  * Vertex tint multiplied with the grass texture: darker, browner on steep
- * slopes and at altitude, so relief reads even without shadows (tier low).
+ * slopes and at altitude, so relief reads even without shadows (tier low);
+ * dirt on the road and the village streets.
  */
-function terrainTint(height: number, normalY: number): readonly [number, number, number] {
+function terrainTint(
+  height: number,
+  normalY: number,
+  x: number,
+  z: number,
+  village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>,
+): readonly [number, number, number] {
   const steep = Math.min(1, Math.max(0, (0.92 - normalY) / 0.25)); // 0 flat … 1 ≈ 40°+
   const high = Math.min(1, Math.max(0, (height - 14) / 20));
   const rock = Math.max(steep, high * 0.8);
-  return [1 + 0.15 * rock, 1 - 0.3 * rock, 1 - 0.45 * rock];
+  const base = [1 + 0.15 * rock, 1 - 0.3 * rock, 1 - 0.45 * rock] as const;
+  const dirt = pathWeight(x, z, village);
+  return [
+    base[0] + (DIRT_TINT[0] - base[0]) * dirt,
+    base[1] + (DIRT_TINT[1] - base[1]) * dirt,
+    base[2] + (DIRT_TINT[2] - base[2]) * dirt,
+  ];
 }
 
 /** Crates are scattered within this half extent. */
@@ -72,6 +107,7 @@ export interface TestWorld {
   environment: DaylightEnvironment;
   terrain: HeightField;
   forest: Forest;
+  village: VillagePlan;
   renderOrder: RenderOrder;
   /** On-screen controls for touch devices (stick, jump, toolbar). */
   touch: TouchControls;
@@ -93,18 +129,49 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const rng = new Random(seed);
 
   // --- Terrain (pure data, shared with the movement rules) ---------------
-  const terrain = generateTerrain({ seed });
+  const terrain = generateTerrain({
+    seed,
+    flatZones: [{ ...VILLAGE.center, radius: VILLAGE.radius, blend: VILLAGE.blend }],
+  });
+  const village = planVillage(terrain, { seed, center: VILLAGE.center, radius: VILLAGE.radius });
   const groundHeight = (x: number, z: number): number => terrain.heightAt(x, z);
 
   // --- Environment, camera, render quality ------------------------------
   const environment = new DaylightEnvironment(scene);
-  const camera = new ThirdPersonCamera(scene, canvas, { initialYaw: 0, groundHeight });
+  // Houses and the well keep the camera out (tree trunks do not: too thin, the view would jump).
+  const viewBlockers = [
+    ...village.houses.map((house) => {
+      // Grown by the roof overhang (0.45 m) plus a little air for the near plane.
+      const b = houseBounds(house);
+      const g = 0.5;
+      return {
+        min: vec3(b.minX - g, house.y - 0.4, b.minZ - g),
+        max: vec3(b.maxX + g, house.y + house.wallHeight + house.roofHeight + g, b.maxZ + g),
+      };
+    }),
+    {
+      min: vec3(village.well.x - village.well.radius, village.well.y - 0.4, village.well.z - village.well.radius),
+      max: vec3(village.well.x + village.well.radius, village.well.y + 0.9, village.well.z + village.well.radius),
+    },
+  ];
+  const camera = new ThirdPersonCamera(scene, canvas, {
+    initialYaw: 0,
+    groundHeight,
+    obstacleDistance: (origin, direction, maxDistance) => {
+      let nearest: number | null = null;
+      for (const box of viewBlockers) {
+        const d = rayAabbDistance(origin, direction, box.min, box.max, nearest ?? maxDistance);
+        if (d !== null) nearest = d;
+      }
+      return nearest;
+    },
+  });
   scene.activeCamera = camera.camera;
   const renderQuality = new RenderQuality(runtime.engine, scene, camera.camera, environment.sun);
   runtime.setQualityApplier((tier) => renderQuality.apply(tier));
 
   // --- Ground: render mesh built from the same height field ---------------
-  const meshData = buildTerrainMeshData(terrain, terrainTint);
+  const meshData = buildTerrainMeshData(terrain, (h, n, x, z) => terrainTint(h, n, x, z, village));
   const ground = new Mesh('terrain', scene);
   // Front-to-back opaque order; terrain and sky last (they hide the least).
   const renderOrder = new RenderOrder(scene);
@@ -186,6 +253,8 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     const z = crateRng.range(-CRATE_AREA, CRATE_AREA);
     const r = Math.hypot(x, z);
     if (r < 18 || (Math.abs(x) < 5 && z > 18 && z < 30)) continue; // keep spawn and gate clear
+    if (Math.abs(x) < ROAD_HALF_WIDTH + 2 && z > 0) continue; // road to the village
+    if (Math.hypot(x - VILLAGE.center.x, z - VILLAGE.center.z) < VILLAGE.radius + 3) continue;
     const instance = placed === 0 ? crateSource : crateSource.createInstance(`crate-${placed}`);
     const base = baseHeight(x, z, 0.6);
     instance.position.set(x, base + 0.6, z);
@@ -201,7 +270,12 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   // A corridor north of the gate stays free (future road to the village).
   const northRoad = (x: number, z: number): boolean => Math.abs(x) < 8 && z > 0;
   const nearCrate = (x: number, z: number): boolean => crates.some((c) => Math.abs(c.x - x) < 2.5 && Math.abs(c.z - z) < 2.5);
-  const trees = planTrees(terrain, { seed, exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) });
+  const inVillage = (x: number, z: number): boolean =>
+    Math.hypot(x - VILLAGE.center.x, z - VILLAGE.center.z) < VILLAGE.radius + 4;
+  const trees = planTrees(terrain, {
+    seed,
+    exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z),
+  });
   const forest = new Forest(scene, trees, renderQuality);
   for (const t of trees) {
     // Trunk colliders only where the player can go.
@@ -212,6 +286,25 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       min: vec3(t.x - h, t.y - 0.2, t.z - h),
       max: vec3(t.x + h, t.y + TRUNK_COLLIDER_HEIGHT * t.scale, t.z + h),
     });
+    staticColliders++;
+  }
+
+  // Village: one vertex-colored mesh (one draw call) + a box collider per house and the well.
+  const villageMesh = createVillage(scene, village);
+  renderQuality.addShadowCaster(villageMesh);
+  for (const house of village.houses) {
+    const b = houseBounds(house);
+    const e = world.createEntity();
+    world.add(e, StaticBoxC, {
+      min: vec3(b.minX, house.y - 0.4, b.minZ),
+      max: vec3(b.maxX, house.y + house.wallHeight + house.roofHeight, b.maxZ),
+    });
+    staticColliders++;
+  }
+  {
+    const { x, z, y, radius } = village.well;
+    const e = world.createEntity();
+    world.add(e, StaticBoxC, { min: vec3(x - radius, y - 0.4, z - radius), max: vec3(x + radius, y + 0.9, z + radius) });
     staticColliders++;
   }
 
@@ -284,6 +377,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     environment,
     terrain,
     forest,
+    village,
     renderOrder,
     touch,
     renderQuality,

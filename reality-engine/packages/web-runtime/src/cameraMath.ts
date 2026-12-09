@@ -38,3 +38,33 @@ export function clampBetaAboveGround(
   }
   return result;
 }
+
+export interface CameraRadiusOptions {
+  /** Distance kept in front of an obstacle. Default 0.3 m. */
+  margin?: number;
+  /** Closest the camera may come to the target. Default 0.6 m. */
+  minRadius?: number;
+  /** How fast the camera moves back out once the view is clear (1/s). Default 4. */
+  easeOutRate?: number;
+}
+
+/**
+ * Orbit radius for the next frame when obstacles may block the view: snaps in
+ * at once (never show the inside of a wall), eases back out to the preferred
+ * radius once clear. `obstacleDistance` is the first hit along the line from
+ * the target toward the camera, or null.
+ */
+export function nextCameraRadius(
+  applied: number,
+  preferred: number,
+  obstacleDistance: number | null,
+  frameSeconds: number,
+  options: CameraRadiusOptions = {},
+): number {
+  const margin = options.margin ?? 0.3;
+  const minRadius = options.minRadius ?? 0.6;
+  const rate = options.easeOutRate ?? 4;
+  const allowed = obstacleDistance === null ? preferred : Math.max(minRadius, Math.min(preferred, obstacleDistance - margin));
+  if (allowed <= applied) return allowed;
+  return applied + (allowed - applied) * (1 - Math.exp(-rate * frameSeconds));
+}

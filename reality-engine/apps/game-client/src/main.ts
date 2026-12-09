@@ -24,6 +24,8 @@ export interface RealityDebugApi {
     treeShadowTiles: number;
     frontToBack: boolean;
     gpuTimer: boolean;
+    houses: number;
+    cameraDistance: number;
   } | null;
 }
 
@@ -146,6 +148,8 @@ async function boot(): Promise<void> {
       treeShadowTiles: world.forest.shadowTileCount,
       frontToBack: world.renderOrder.frontToBack,
       gpuTimer: gpuTimer.supported,
+      houses: world.village.houses.length,
+      cameraDistance: world.camera.camera.radius,
     };
   };
 

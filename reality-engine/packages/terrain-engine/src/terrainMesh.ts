@@ -12,7 +12,13 @@ export interface TerrainMeshData {
 }
 
 /** Vertex color from height and upward normal component (1 = flat, 0 = vertical). */
-export type TerrainColorFunction = (height: number, normalY: number) => readonly [number, number, number];
+/** Vertex color (linear RGB) from height, normal and world position (x, z). */
+export type TerrainColorFunction = (
+  height: number,
+  normalY: number,
+  x: number,
+  z: number,
+) => readonly [number, number, number];
 
 /**
  * Builds the render mesh of a height field. Triangles and winding match
@@ -38,7 +44,7 @@ export function buildTerrainMeshData(field: HeightField, colorAt?: TerrainColorF
       uvs[i * 2] = c / cells;
       uvs[i * 2 + 1] = 1 - r / cells;
       if (colors && colorAt) {
-        const [cr, cg, cb] = colorAt(field.sample(r, c), normal[1]);
+        const [cr, cg, cb] = colorAt(field.sample(r, c), normal[1], field.columnX(c), field.rowZ(r));
         colors[i * 4] = cr;
         colors[i * 4 + 1] = cg;
         colors[i * 4 + 2] = cb;

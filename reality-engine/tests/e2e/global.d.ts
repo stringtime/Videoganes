@@ -23,6 +23,8 @@ declare global {
         treeShadowTiles: number;
         frontToBack: boolean;
         gpuTimer: boolean;
+        houses: number;
+        cameraDistance: number;
       } | null;
     };
   }

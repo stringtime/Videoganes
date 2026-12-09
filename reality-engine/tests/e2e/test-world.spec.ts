@@ -32,6 +32,8 @@ type Snapshot = {
   treeShadowTiles: number;
   frontToBack: boolean;
   gpuTimer: boolean;
+  houses: number;
+  cameraDistance: number;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -77,6 +79,7 @@ test.describe('Milestone 1 – test world', () => {
     // 1 player + 10 pillars + 2 gate posts + 12 spheres + crates + tree trunks in the playable area
     expect(first.entities).toBeGreaterThan(200);
     expect(first.trees).toBeGreaterThan(300);
+    expect(first.houses).toBeGreaterThanOrEqual(8);
 
     await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
     await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');
@@ -139,15 +142,15 @@ test.describe('Milestone 1 – test world', () => {
     const start = await snapshot(page);
     expect(start.groundHeight).toBe(0); // spawn plateau is flat
 
-    // Step right into the gap of the pillar ring (x≈4), then run forward (+Z)
-    // past the gate until well beyond the plateau edge.
+    // Step right into the gap of the pillar ring (x≈4), then run backward (−Z)
+    // until well beyond the plateau edge (+Z leads to the flattened village).
     await page.keyboard.down('KeyD');
     await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.x ?? 0) > 4);
     await page.keyboard.up('KeyD');
     await page.keyboard.down('ShiftLeft');
-    await page.keyboard.down('KeyW');
-    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.z ?? 0) > 62, undefined, { timeout: 120_000 });
-    await page.keyboard.up('KeyW');
+    await page.keyboard.down('KeyS');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.z ?? 0) < -50, undefined, { timeout: 120_000 });
+    await page.keyboard.up('KeyS');
     await page.keyboard.up('ShiftLeft');
     await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
 
@@ -155,6 +158,51 @@ test.describe('Milestone 1 – test world', () => {
     expect(Math.abs(out.groundHeight)).toBeGreaterThan(0.2); // hills, not the plateau
     expect(out.player.y).toBeCloseTo(out.groundHeight, 3); // feet on the rendered surface
     await page.screenshot({ path: testInfo.outputPath('terrain-hills.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('village: houses push the camera in front of them, it eases back out once clear', async ({ page }, testInfo) => {
+    test.setTimeout(150_000);
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    await page.locator('#render-canvas').focus();
+    // Through the pillar-ring gap (x≈4) toward the village, onto its south street
+    // (x≈0), and up to z≈50 where houses stand on both sides of the street.
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.x ?? 0) > 4);
+    await page.keyboard.up('KeyD');
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.z ?? 0) > 40, undefined, { timeout: 120_000 });
+    await page.keyboard.up('KeyW');
+    await page.keyboard.down('KeyA');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.x ?? 9) < 1);
+    await page.keyboard.up('KeyA');
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.z ?? 0) > 49.5);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
+
+    const street = await snapshot(page);
+    expect(street.houses).toBeGreaterThanOrEqual(8);
+    expect(street.cameraDistance).toBeGreaterThan(8); // looking down the street: nothing in the way
+
+    // Orbit a quarter turn: the camera would now be inside a house beside the street.
+    await page.mouse.move(400, 400);
+    await page.mouse.down();
+    for (let i = 1; i <= 30; i++) await page.mouse.move(400 + i * 20, 400);
+    await page.mouse.up();
+    await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 5, street.frames);
+    const side = await snapshot(page);
+    expect(Math.abs(side.cameraYaw - street.cameraYaw)).toBeGreaterThan(1);
+    expect(side.cameraDistance).toBeLessThan(street.cameraDistance - 2);
+    await page.screenshot({ path: testInfo.outputPath('village-camera-side.png') });
+
+    // Orbit back toward the street: the view is clear again and the camera glides out.
+    await page.mouse.move(1000, 400);
+    await page.mouse.down();
+    for (let i = 1; i <= 30; i++) await page.mouse.move(1000 - i * 20, 400);
+    await page.mouse.up();
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.cameraDistance ?? 0) > 8, undefined, { timeout: 20_000 });
     expect(errors).toEqual([]);
   });
 
