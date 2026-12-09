@@ -35,4 +35,4 @@ export {
   runPose,
   walkPose,
 } from './poses.js';
-export { bodyParts, buildBodyGeometry, linearColor, type BodyGeometry } from './bodyGeometry.js';
+export { buildBodyGeometry, linearColor, type BodyGeometry } from './bodyGeometry.js';

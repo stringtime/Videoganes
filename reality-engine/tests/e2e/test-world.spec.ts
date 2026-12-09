@@ -157,7 +157,7 @@ test.describe('Milestone 1 – test world', () => {
     await page.locator('#render-canvas').focus();
     const start = await snapshot(page);
     expect(start.character).toMatchObject({ look: 0, state: 'idle', bones: 17 });
-    expect(start.character.vertices).toBeGreaterThan(400);
+    expect(start.character.vertices).toBeGreaterThan(1000);
     expect(start.character.height).toBeGreaterThan(1.5);
     expect(start.character.height).toBeLessThan(2.0);
 

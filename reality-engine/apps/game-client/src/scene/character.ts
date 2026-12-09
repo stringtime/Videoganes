@@ -80,7 +80,7 @@ export class CharacterView {
     this.mesh = new Mesh(`${name}-body`, scene);
     data.applyToMesh(this.mesh, false);
     this.mesh.skeleton = this.skeleton;
-    this.mesh.numBoneInfluencers = 1;
+    this.mesh.numBoneInfluencers = 2;
     this.mesh.parent = this.root;
     this.mesh.material = material;
     this.mesh.isPickable = false;

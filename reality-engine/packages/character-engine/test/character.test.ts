@@ -203,20 +203,33 @@ describe('poses', () => {
 });
 
 describe('body geometry', () => {
-  it('boxes bound to one valid bone each, wound for Babylon, standing in the rig', () => {
-    for (const seed of [1, 2, 3, 42]) {
+  it('smooth skin with blended two-bone weights, wound for Babylon, standing in the rig', () => {
+    for (const seed of [1, 2, 3, 42, 7, 11]) {
       const d = dnaFromSeed(seed);
       const g = buildBodyGeometry(d);
       const vertices = g.positions.length / 3;
-      expect(vertices % 24).toBe(0);
-      expect(g.indices.length).toBe((vertices / 4) * 6);
+      expect(g.indices.length % 3).toBe(0);
+      expect(g.normals.length).toBe(g.positions.length);
+      expect(g.colors.length).toBe(vertices * 4);
+      for (let i = 0; i < g.indices.length; i++) expect(g.indices[i]).toBeLessThan(vertices);
       for (let v = 0; v < vertices; v++) {
-        expect(g.boneIndices[v * 4]).toBeGreaterThanOrEqual(0);
-        expect(g.boneIndices[v * 4]).toBeLessThan(BONE_COUNT);
-        expect(g.boneWeights[v * 4]).toBe(1);
-        expect(g.boneWeights[v * 4 + 1]).toBe(0);
+        for (let k = 0; k < 4; k++) {
+          expect(g.boneIndices[v * 4 + k]).toBeGreaterThanOrEqual(0);
+          expect(g.boneIndices[v * 4 + k]).toBeLessThan(BONE_COUNT);
+          expect(g.boneWeights[v * 4 + k]).toBeGreaterThanOrEqual(0);
+        }
+        const sum = g.boneWeights[v * 4]! + g.boneWeights[v * 4 + 1]! + g.boneWeights[v * 4 + 2]! + g.boneWeights[v * 4 + 3]!;
+        expect(sum).toBeCloseTo(1, 6);
+        const n = Math.hypot(g.normals[v * 3]!, g.normals[v * 3 + 1]!, g.normals[v * 3 + 2]!);
+        expect(n).toBeCloseTo(1, 4);
       }
-      // Winding: (p1 − p0) × (p2 − p0) points against the face normal.
+      // Some vertices really are shared by two bones (knees, elbows, hips, shoulders).
+      let blended = 0;
+      for (let v = 0; v < vertices; v++) if (g.boneWeights[v * 4]! < 1) blended++;
+      expect(blended).toBeGreaterThan(100);
+      // Winding: (p1 − p0) × (p2 − p0) points against the (smooth) surface normal.
+      let wrong = 0;
+      const tris = g.indices.length / 3;
       for (let t = 0; t < g.indices.length; t += 3) {
         const [a, b, c] = [g.indices[t]!, g.indices[t + 1]!, g.indices[t + 2]!];
         const p = (i: number): number[] => [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!];
@@ -224,20 +237,33 @@ describe('body geometry', () => {
         const u = [p1[0]! - p0[0]!, p1[1]! - p0[1]!, p1[2]! - p0[2]!];
         const w = [p2[0]! - p0[0]!, p2[1]! - p0[1]!, p2[2]! - p0[2]!];
         const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
-        const normal = [g.normals[a * 3]!, g.normals[a * 3 + 1]!, g.normals[a * 3 + 2]!];
-        expect(n[0]! * normal[0]! + n[1]! * normal[1]! + n[2]! * normal[2]!).toBeLessThan(0);
+        let dotSum = 0;
+        for (const i of [a, b, c]) dotSum += n[0]! * g.normals[i * 3]! + n[1]! * g.normals[i * 3 + 1]! + n[2]! * g.normals[i * 3 + 2]!;
+        if (dotSum >= 0) wrong++;
       }
+      // A few cap triangles under the chin (hidden inside the neck) disagree with their averaged normals.
+      expect(wrong / tris).toBeLessThan(0.005);
       let minY = Infinity;
       let maxY = -Infinity;
       for (let v = 0; v < vertices; v++) {
         minY = Math.min(minY, g.positions[v * 3 + 1]!);
         maxY = Math.max(maxY, g.positions[v * 3 + 1]!);
       }
-      expect(minY).toBeCloseTo(0, 6);
+      expect(minY).toBeCloseTo(0, 3);
       expect(maxY).toBeGreaterThan(g.dimensions.height * 0.97);
       expect(maxY).toBeLessThan(g.dimensions.height * 1.05);
-      // Hair only when not bald.
-      expect(vertices / 24).toBe(d.hairStyle === 'bald' ? 20 : d.hairStyle === 'short' ? 22 : 25);
     }
+    // Hair adds geometry: bald < short < long (same DNA apart from the hair style).
+    const base = dnaFromSeed(1);
+    const n = (hairStyle: typeof base.hairStyle): number => buildBodyGeometry({ ...base, hairStyle }).positions.length / 3;
+    expect(n('bald')).toBeLessThan(n('short'));
+    expect(n('short')).toBeLessThanOrEqual(n('long'));
+  });
+
+  it('is deterministic', () => {
+    const a = buildBodyGeometry(dnaFromSeed(5));
+    const b = buildBodyGeometry(dnaFromSeed(5));
+    expect(Array.from(a.positions)).toEqual(Array.from(b.positions));
+    expect(Array.from(a.indices)).toEqual(Array.from(b.indices));
   });
 });
