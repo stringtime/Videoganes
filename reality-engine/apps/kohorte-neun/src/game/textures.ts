@@ -1,4 +1,4 @@
-import { DynamicTexture, Texture, type Scene } from '@babylonjs/core';
+import { DynamicTexture, Texture, type Scene } from '@reality/web-runtime/babylon';
 import type { Random } from '@reality/engine-core';
 
 type Ctx = CanvasRenderingContext2D;

@@ -1,4 +1,4 @@
-import type { TransformNode } from '@babylonjs/core';
+import type { TransformNode } from './babylon.js';
 import {
   PreviousTransformC,
   TransformC,

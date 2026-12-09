@@ -8,13 +8,17 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build:cdn": "vite build --mode cdn"
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.1",
+    "@reality/character-engine": "workspace:*",
     "@reality/engine-core": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
-    "@reality/web-runtime": "workspace:*"
+    "@reality/terrain-engine": "workspace:*",
+    "@reality/web-runtime": "workspace:*",
+    "@reality/world-engine": "workspace:*"
   },
   "devDependencies": {
     "vite": "^8.4.1"

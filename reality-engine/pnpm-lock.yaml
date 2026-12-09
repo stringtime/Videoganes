@@ -26,15 +26,24 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+      '@reality/character-engine':
+        specifier: workspace:*
+        version: link:../../packages/character-engine
       '@reality/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
       '@reality/shared-game-logic':
         specifier: workspace:*
         version: link:../../packages/shared-game-logic
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../../packages/terrain-engine
       '@reality/web-runtime':
         specifier: workspace:*
         version: link:../../packages/web-runtime
+      '@reality/world-engine':
+        specifier: workspace:*
+        version: link:../../packages/world-engine
     devDependencies:
       vite:
         specifier: ^8.4.1
@@ -51,17 +60,35 @@ importers:
       '@reality/shared-game-logic':
         specifier: workspace:*
         version: link:../../packages/shared-game-logic
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../../packages/terrain-engine
       '@reality/web-runtime':
         specifier: workspace:*
         version: link:../../packages/web-runtime
+      '@reality/world-engine':
+        specifier: workspace:*
+        version: link:../../packages/world-engine
     devDependencies:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)
 
+  packages/character-engine:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+
   packages/engine-core: {}
 
   packages/shared-game-logic:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+
+  packages/terrain-engine:
     dependencies:
       '@reality/engine-core':
         specifier: workspace:*
@@ -76,6 +103,15 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+
+  packages/world-engine:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../terrain-engine
 
 packages:
 

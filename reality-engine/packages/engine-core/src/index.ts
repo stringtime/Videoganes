@@ -18,6 +18,7 @@ export {
   type Vec3,
 } from './math/Vec3.js';
 export { Random, hashString, type Seed } from './math/Random.js';
+export { rayAabbDistance } from './math/ray.js';
 export { FrameStats } from './diagnostics/FrameStats.js';
 export {
   QualityController,
@@ -43,3 +44,4 @@ export {
   type Transform,
   type PreviousTransform,
 } from './components/transform.js';
+export { WorldClock, type WorldClockOptions } from './time/WorldClock.js';

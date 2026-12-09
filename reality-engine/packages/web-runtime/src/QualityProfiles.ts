@@ -20,6 +20,8 @@ export interface QualityProfile {
   sunShafts: { enabled: boolean; ratio: number; samples: number };
   /** Camera far plane / view distance in meters. */
   viewDistance: number;
+  /** Grass and flowers: drawn up to `distance` (m) around the player, `density` 0 … 1 of the planned clumps. */
+  groundCover: { distance: number; density: number };
 }
 
 export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = Object.freeze({
@@ -35,6 +37,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     filmic: false,
     sunShafts: { enabled: false, ratio: 0.25, samples: 40 },
     viewDistance: 150,
+    groundCover: { distance: 20, density: 0.45 },
   },
   medium: {
     tier: 'medium',
@@ -48,6 +51,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     filmic: true,
     sunShafts: { enabled: true, ratio: 0.25, samples: 50 },
     viewDistance: 220,
+    groundCover: { distance: 30, density: 0.7 },
   },
   high: {
     tier: 'high',
@@ -61,6 +65,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     filmic: true,
     sunShafts: { enabled: true, ratio: 0.4, samples: 80 },
     viewDistance: 300,
+    groundCover: { distance: 45, density: 1 },
   },
   ultra: {
     tier: 'ultra',
@@ -74,6 +79,7 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     filmic: true,
     sunShafts: { enabled: true, ratio: 0.5, samples: 100 },
     viewDistance: 400,
+    groundCover: { distance: 60, density: 1 },
   },
 });
 

@@ -11,6 +11,7 @@ export type ActionBindings<A extends string> = Readonly<Record<A, readonly strin
 export class ActionMap<A extends string> {
   private readonly pressed = new Set<string>();
   private readonly pressedThisFrame = new Set<string>();
+  private readonly analogValues = new Map<string, number>();
 
   constructor(private readonly bindings: ActionBindings<A>) {}
 
@@ -28,6 +29,21 @@ export class ActionMap<A extends string> {
   releaseAll(): void {
     this.pressed.clear();
     this.pressedThisFrame.clear();
+    this.analogValues.clear();
+  }
+
+  /**
+   * Report an analog control (virtual stick, gamepad axis) in [-1, 1].
+   * Values are clamped; non-finite values count as 0.
+   */
+  setAnalog(control: string, value: number): void {
+    const v = Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+    if (v === 0) this.analogValues.delete(control);
+    else this.analogValues.set(control, v);
+  }
+
+  analog(control: string): number {
+    return this.analogValues.get(control) ?? 0;
   }
 
   /** Clear the "just pressed" edge state; call once per consumed simulation step. */
@@ -44,8 +60,13 @@ export class ActionMap<A extends string> {
     return this.bindings[action].some((control) => this.pressedThisFrame.has(control));
   }
 
-  /** -1, 0 or 1 from a pair of opposing actions. */
-  axis(negative: A, positive: A): number {
-    return (this.isActive(positive) ? 1 : 0) - (this.isActive(negative) ? 1 : 0);
+  /**
+   * Axis value in [-1, 1]: digital actions (-1/0/1) plus an optional analog
+   * control, clamped. Lets keyboard and touch stick drive the same axis.
+   */
+  axis(negative: A, positive: A, analogControl?: string): number {
+    const digital = (this.isActive(positive) ? 1 : 0) - (this.isActive(negative) ? 1 : 0);
+    const value = digital + (analogControl ? this.analog(analogControl) : 0);
+    return Math.max(-1, Math.min(1, value));
   }
 }

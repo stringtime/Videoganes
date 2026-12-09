@@ -1,4 +1,4 @@
-import { Engine, WebGPUEngine, type AbstractEngine } from '@babylonjs/core';
+import { Engine, WebGPUEngine, type AbstractEngine } from './babylon.js';
 
 export type BackendPreference = 'auto' | 'webgpu' | 'webgl2';
 export type RenderBackendKind = 'webgpu' | 'webgl2';
@@ -47,6 +47,8 @@ export async function createRenderEngine(
         stencil: true,
         adaptToDeviceRatio: false,
         powerPreference: 'high-performance',
+        // GPU frame time for diagnostics; Babylon requests only features the adapter offers.
+        deviceDescriptor: { requiredFeatures: ['timestamp-query'] },
       });
       await engine.initAsync();
       const info = engine.getInfo();

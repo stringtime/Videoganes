@@ -1,46 +1,64 @@
-import { fileURLToPath } from 'node:url';
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * KOHORTE_CDN=1 builds a variant for hosts that only allow scripts from CDNs:
- * Babylon.js is loaded from jsDelivr (official UMD build) and `@babylonjs/core`
- * is mapped onto its global namespace. Output goes to dist-cdn/.
+ * Build variants (same scheme as apps/game-client):
+ * - default: Babylon.js is bundled, but only the modules listed in the engine's
+ *   facade `@reality/web-runtime/babylon`.
+ * - `--mode cdn`: Babylon.js is NOT bundled; the page loads the official UMD build
+ *   from jsDelivr (pinned by a Subresource Integrity hash) and the facade is
+ *   swapped for `babylon.global.ts`. Output goes to dist-cdn/.
  */
-const cdn = process.env['KOHORTE_CDN'] === '1';
-const BABYLON_VERSION = '9.38.1';
 
-const babylonFromCdn: Plugin = {
-  name: 'kohorte-babylon-cdn',
-  transformIndexHtml: () => [
-    {
-      tag: 'script',
-      attrs: { src: `https://cdn.jsdelivr.net/npm/babylonjs@${BABYLON_VERSION}/babylon.js`, crossorigin: 'anonymous' },
-      injectTo: 'head',
-    },
-  ],
+const babylonVersion: string = JSON.parse(
+  readFileSync(new URL('./node_modules/@babylonjs/core/package.json', import.meta.url), 'utf8'),
+).version;
+
+/** sha384 of https://cdn.jsdelivr.net/npm/babylonjs@<version>/babylon.js (= the file in the npm tarball). */
+const BABYLON_UMD_INTEGRITY: Record<string, string> = {
+  '9.38.1': 'sha384-XfXiVN6DZt3wb36Y5cmq7/BNklkkZPfLx6z/nsqk3MHwiB/bPdnEs6Yagwa9aaEq',
 };
 
-export default defineConfig({
-  // Relative asset paths: the build runs from any folder or static host.
-  base: './',
-  server: { port: 5174, strictPort: true, host: true },
-  preview: { port: 4174, strictPort: true },
-  plugins: cdn ? [babylonFromCdn] : [],
-  resolve: cdn
-    ? { alias: [{ find: /^@babylonjs\/core$/, replacement: fileURLToPath(new URL('./src/cdn/babylon-global.ts', import.meta.url)) }] }
-    : {},
-  build: {
-    target: 'es2022',
-    sourcemap: false,
-    outDir: cdn ? 'dist-cdn' : 'dist',
-    // Babylon.js is large; it stays in its own long-term-cacheable chunk.
-    chunkSizeWarningLimit: 8000,
-    rolldownOptions: {
-      output: {
-        advancedChunks: {
-          groups: [{ name: 'babylon', test: /node_modules[\\/].*@babylonjs/ }],
-        },
-      },
+function babylonFromCdn(): Plugin {
+  const integrity = BABYLON_UMD_INTEGRITY[babylonVersion];
+  if (!integrity) throw new Error(`No SRI hash for babylonjs@${babylonVersion}.`);
+  const src = `https://cdn.jsdelivr.net/npm/babylonjs@${babylonVersion}/babylon.js`;
+  return {
+    name: 'kohorte-babylon-from-cdn',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (resolved && /web-runtime[\\/]src[\\/]babylon\.ts$/.test(resolved.id)) {
+        return resolved.id.replace(/babylon\.ts$/, 'babylon.global.ts');
+      }
+      return null;
     },
-  },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) =>
+        html.replace(
+          '<script type="module"',
+          `<script src="${src}" integrity="${integrity}" crossorigin="anonymous"></script>\n    <script type="module"`,
+        ),
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const cdn = mode === 'cdn';
+  return {
+    // Relative asset paths: the build runs from any folder or static host.
+    base: './',
+    plugins: cdn ? [babylonFromCdn()] : [],
+    server: { port: 5175, strictPort: true, host: true },
+    preview: { port: 4175, strictPort: true },
+    build: {
+      target: 'es2022',
+      sourcemap: false,
+      outDir: cdn ? 'dist-cdn' : 'dist',
+      minify: !cdn,
+      chunkSizeWarningLimit: 4000,
+    },
+  };
 });

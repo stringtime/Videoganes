@@ -26,11 +26,12 @@ URL-Parameter:
 
 Steuerung: **WASD/Pfeiltasten** bewegen · **Shift** rennen · **Leertaste** springen · **Maus ziehen** Kamera ·
 **Mausrad** Zoom · **F3** Diagnose · **Q** Qualitätsstufe wechseln.
+Touch: virtueller Stick unten links (Vollausschlag = rennen), Sprung-Taste unten rechts, Wischen dreht die Kamera.
 
 ### Kohorte Neun II (`apps/kohorte-neun`)
 
 ```bash
-pnpm dev:kohorte    # http://localhost:5174
+pnpm dev:kohorte    # http://localhost:5175
 ```
 
 Zusätzliche URL-Parameter: `stats=1` (Leistungsdaten sofort zeigen), `debug=1` (Test-Hooks auf `window.__KOHORTE__.debug`).
@@ -53,6 +54,9 @@ Controller (Standard-Belegung, z. B. Xbox/PlayStation): **linker Stick** bewegen
 | `pnpm test` | Unit-Tests (Vitest, Node) |
 | `pnpm build` | Produktions-Build nach `apps/*/dist` |
 | `pnpm test:e2e` | Browser-Tests (Playwright/Chromium) für beide Apps gegen den Produktions-Build – vorher `pnpm build` |
+| `pnpm test:e2e:dev` | Browser-Tests gegen die Entwicklungsserver |
+| `pnpm build:cdn` | Build-Variante ohne gebündeltes Babylon (lädt `babylonjs` per SRI-gepinntem Script von jsDelivr) nach `apps/game-client/dist-cdn`; für Kohorte Neun: `pnpm --filter @reality/kohorte-neun build:cdn` |
+| `pnpm test:e2e:cdn` | Browser-Tests gegen `dist-cdn` (offline: `BABYLON_UMD_FILE=<pfad zu babylon.js>`) |
 | `pnpm check` | typecheck + test + build |
 
 ## Struktur
@@ -63,6 +67,8 @@ reality-engine/
 ├── apps/kohorte-neun/         Ego-Shooter „Kohorte Neun II“ auf der Engine (Missionen 1–3)
 ├── packages/engine-core/      ECS, Loop, Events, Seeds, Diagnose, Qualitätslogik (renderer-frei)
 ├── packages/shared-game-logic/ Deterministische Spielregeln für Client und Server
+├── packages/terrain-engine/   Gelände aus Seed (Rauschen, Höhenfeld, Mesh-Daten) für Client und Server
+├── packages/world-engine/     Weltplanung aus Seed (Baumstandorte) für Client und Server
 ├── packages/web-runtime/      Babylon.js: WebGPU/WebGL 2, Rendering, Kamera, Input, Qualität
 ├── tests/e2e/                 Playwright-Browsertests
 └── docs/                      ARCHITECTURE.md, ROADMAP.md

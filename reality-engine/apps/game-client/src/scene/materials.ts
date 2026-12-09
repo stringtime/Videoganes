@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, PBRMaterial, Texture, type Scene } from '@babylonjs/core';
+import { Color3, DynamicTexture, PBRMaterial, Texture, type Scene } from '@reality/web-runtime/babylon';
 import { Random } from '@reality/engine-core';
 
 export function pbr(

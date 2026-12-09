@@ -17,6 +17,11 @@ export interface CharacterMotor {
   airControl: number;
   /** Max turn rate toward the movement direction (rad/s). */
   turnSpeed: number;
+  /**
+   * Max drop (m) per step that still keeps a grounded character on the ground
+   * when walking downhill, instead of becoming airborne for a few frames.
+   */
+  groundSnap: number;
 }
 
 /**
@@ -49,6 +54,7 @@ export const DEFAULT_MOTOR: Readonly<CharacterMotor> = Object.freeze({
   acceleration: 40,
   airControl: 0.35,
   turnSpeed: 12,
+  groundSnap: 0.5,
 });
 
 export const emptyIntent = (): MoveIntent => ({

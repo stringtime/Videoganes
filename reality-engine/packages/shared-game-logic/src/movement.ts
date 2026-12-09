@@ -78,6 +78,7 @@ export function stepCharacter(
 ): void {
   const dir = intentToWorldDirection(intent);
   const moving = dir.x !== 0 || dir.z !== 0;
+  const wasGrounded = body.grounded;
   const speed = intent.run ? motor.runSpeed : motor.walkSpeed;
   const targetVx = dir.x * speed;
   const targetVz = dir.z * speed;
@@ -113,9 +114,11 @@ export function stepCharacter(
   p.x = clamp(p.x, b.minX + body.radius, b.maxX - body.radius);
   p.z = clamp(p.z, b.minZ + body.radius, b.maxZ - body.radius);
 
-  // Ground.
+  // Ground. Downhill, a character that stood on the ground and is not moving
+  // upward stays glued to it (ground snap) instead of hopping down the slope.
   const ground = env.groundHeight(p.x, p.z);
-  if (p.y <= ground) {
+  const snap = wasGrounded && body.velocity.y <= 0 && p.y - ground <= motor.groundSnap;
+  if (p.y <= ground || snap) {
     p.y = ground;
     if (body.velocity.y < 0) body.velocity.y = 0;
     body.grounded = true;

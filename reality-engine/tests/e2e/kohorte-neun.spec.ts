@@ -62,6 +62,30 @@ test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
     expect(errors).toEqual([]);
   });
 
+  test('mission 1 stands on the engine terrain: valley, ridge jungle, sky', async ({ page }, testInfo) => {
+    const errors = await openGame(page);
+    const s = await snapshot(page);
+    // Valley with ridges from the terrain engine, jungle from the world engine's scatter.
+    expect(s.terrain.maxHeight - s.terrain.minHeight).toBeGreaterThan(6);
+    expect(s.terrain.trees).toBeGreaterThan(800);
+    expect(s.terrain.groundCover).toBeGreaterThan(500);
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.terrain.sky === 'prefiltered', null, { timeout: 60_000 });
+    await startMission(page);
+
+    // Walk over the rolling floor: the player follows the ground, the squad too.
+    const heights: number[] = [];
+    for (const [x, z] of [[20, 12], [38, 55], [80, 40], [100, 15]] as const) {
+      await page.evaluate(([px, pz]) => window.__KOHORTE__!.debug!.teleport(px, pz), [x, z] as const);
+      await frames(page, 4);
+      heights.push((await snapshot(page)).player.y);
+    }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.2);
+    await page.evaluate(() => window.__KOHORTE__!.debug!.look(0.3, 0.05));
+    await frames(page, 6);
+    await shot(page, testInfo, 'jungle-terrain');
+    expect(errors).toEqual([]);
+  });
+
   test('plays: move, shoot, squad follows, HUD updates', async ({ page }, testInfo) => {
     const errors = await openGame(page);
     await startMission(page);

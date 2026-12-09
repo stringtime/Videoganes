@@ -1,10 +1,10 @@
 import {
   CascadedShadowGenerator,
   Color3,
+  CreateDisc,
   DefaultRenderingPipeline,
   ImageProcessingConfiguration,
   Mesh,
-  MeshBuilder,
   SSAO2RenderingPipeline,
   StandardMaterial,
   Texture,
@@ -16,13 +16,13 @@ import {
   type DirectionalLight,
   type Observer,
   type Scene,
-} from '@babylonjs/core';
+} from './babylon.js';
 import type { QualityTier } from '@reality/engine-core';
 import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './QualityProfiles.js';
 
 /**
  * Applies a QualityProfile to the Babylon scene: resolution, post-processing
- * pipeline (HDR, ACES tonemapping, bloom, MSAA/FXAA), cascaded shadows and
+ * pipeline (HDR, Khronos-neutral tonemapping, bloom, MSAA/FXAA), cascaded shadows and
  * view distance, plus the optional extras of higher tiers: SSAO, a filmic
  * finish and volumetric sun shafts. Shadow casters are tracked here so the
  * shadow generator can be rebuilt when its resolution changes.
@@ -31,6 +31,7 @@ export class RenderQuality {
   readonly pipeline: DefaultRenderingPipeline;
   private shadowGenerator: CascadedShadowGenerator | null = null;
   private readonly casters = new Set<AbstractMesh>();
+  private readonly disposeHooked = new WeakSet<AbstractMesh>();
   private current: QualityProfile | null = null;
   private ssao: SSAO2RenderingPipeline | null = null;
   private shaftsRequest: { direction: Vector3; color: Color3 } | null = null;
@@ -50,9 +51,11 @@ export class RenderQuality {
     this.pipeline = new DefaultRenderingPipeline('reality-pipeline', true, scene, [camera]);
     const ip = this.pipeline.imageProcessing;
     ip.toneMappingEnabled = true;
-    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    ip.exposure = 1.05;
-    ip.contrast = 1.1;
+    // Khronos PBR Neutral: keeps base colors and saturation (ACES turned the
+    // sky and white clouds into a flat grey); only highlights are compressed.
+    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+    ip.exposure = 1;
+    ip.contrast = 1;
     this.pipeline.bloomThreshold = 0.85;
     this.pipeline.bloomWeight = 0.25;
     this.pipeline.bloomKernel = 48;
@@ -67,15 +70,24 @@ export class RenderQuality {
     return this.current?.tier ?? null;
   }
 
+  /** Idempotent: casters may be toggled every frame (e.g. vegetation tiles by distance). */
   addShadowCaster(mesh: AbstractMesh): void {
+    if (this.casters.has(mesh)) return;
     this.casters.add(mesh);
     this.shadowGenerator?.addShadowCaster(mesh, false);
-    mesh.onDisposeObservable.addOnce(() => this.removeShadowCaster(mesh));
+    if (!this.disposeHooked.has(mesh)) {
+      this.disposeHooked.add(mesh);
+      mesh.onDisposeObservable.addOnce(() => this.removeShadowCaster(mesh));
+    }
   }
 
   removeShadowCaster(mesh: AbstractMesh): void {
-    this.casters.delete(mesh);
+    if (!this.casters.delete(mesh)) return;
     this.shadowGenerator?.removeShadowCaster(mesh, false);
+  }
+
+  isShadowCaster(mesh: AbstractMesh): boolean {
+    return this.casters.has(mesh);
   }
 
   apply(tier: QualityTier): void {
@@ -157,7 +169,7 @@ export class RenderQuality {
     this.disposeShafts();
     const { direction, color } = this.shaftsRequest;
     // A round, unlit sun disc that always faces the camera.
-    const disc = MeshBuilder.CreateDisc('reality-sun', { radius: 0.5, tessellation: 48 }, this.scene);
+    const disc = CreateDisc('reality-sun', { radius: 0.5, tessellation: 48 }, this.scene);
     disc.billboardMode = Mesh.BILLBOARDMODE_ALL;
     const discMaterial = new StandardMaterial('reality-sun', this.scene);
     discMaterial.disableLighting = true;

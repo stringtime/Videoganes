@@ -22,22 +22,26 @@ apps/kohorte-neun           Spiel: Ego-Shooter mit Trupp-KI (nutzt dieselben Pak
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
    ├── @reality/shared-game-logic  Spielregeln (Charakterbewegung, Kollision) – Client UND Server
+   ├── @reality/world-engine       Weltplanung aus Seed: Biome, Vegetation, Bodenbewuchs, Felsen, Dorf – Client UND Server
+   ├── @reality/terrain-engine     Gelände aus Seed: Rauschen, Höhenfeld, Mesh-Daten – Client UND Server
    │        │
    └────────┴── @reality/engine-core  ECS, Fixed-Step-Loop, Events, Mathe, Seeds, Diagnose, Qualitätslogik
 ```
 
 | Paket | Status | Inhalt | Darf importieren |
 |---|---|---|---|
-| `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
+| `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform`, `rayAabbDistance`, `WorldClock` (Spielzeit, Zeitraffer) | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem, Kampfregeln (`HealthC`, `applyDamage`, Schild-/Heil-Regeneration, Wiederbeleben), Geometrie (Sichtlinie, Strahl vs. Box/Kugel) | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `GamepadInput` (Standard-Belegung, Totzonen, Vibration), `createNormalMap` (Normal Maps aus Canvas-Texturen), `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
-| `apps/game-client` | implementiert | Testwelt (Meilenstein 1) | alle obigen |
-| `apps/kohorte-neun` | implementiert (Mission 1) | Ego-Shooter: Trupp- und Gegner-KI über `MoveIntent`, Projektile, Granaten, Missionsziele, HUD | alle obigen |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment` (Tag-Nacht: Licht, Nebel, Himmelskuppel, Sonne/Mond, gedrosselte Cubemap-Neuberechnung), `dayCycle` (Sonnen-/Mondstand, Himmelszustand je Sonnenhöhe – reine Mathematik, getestet), `skyDome` (Kuppel- und Wolkenkappen-Geometrie, Himmelsfarbe je Blickrichtung, Wolken- und Scheibentexturen – rein, getestet), `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `FirstPersonCamera` (Pointer Lock, Rückstoß, Wackeln, Head-Bob), `KeyboardInput`, `GamepadInput` (Standard-Belegung, Totzonen, Vibration), `createNormalMap` (Normal Maps aus Canvas-Texturen), `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData`, `buildTerrainChunkData`/`chunkEdgeError`/`chooseChunkLevel` (Chunks mit Detailstufen und Schürzen) | engine-core |
+| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
+| `apps/kohorte-neun` | implementiert (Missionen 1–3) | Ego-Shooter: Trupp- und Gegner-KI über `MoveIntent`, Projektile, Granaten, Missionsziele, HUD, Musik, Controller; Mission 1 im Dschungeltal aus `terrain-engine` + `world-engine` | engine-core, shared-game-logic, web-runtime, terrain-engine, world-engine |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
-| `packages/world-engine`, `terrain-engine` | geplant (Phase 2) | Terrain, Biome, Streaming | engine-core |
-| `packages/character-engine`, `animation` | geplant (Phase 3) | Character DNA, Animation | – |
+| `RenderOrder`, `GpuTimer` (in web-runtime) | implementiert | Opaque-Sortierung vorne → hinten mit Ebenen (Gelände, Himmel zuletzt); GPU-Zeit pro Frame über Timestamp-/Timer-Queries | – |
+| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen), `groupIntoTiles`/`distanceToTile` (Kacheln für Culling und Streaming), `planVillage`/`houseBounds` (Häuser an zwei Straßen, Brunnen; Höhe aus dem Gelände), `planGroundCover` (Gras/Blumen je Rechteck, kachelunabhängig), `BiomeMap` (Wiese/Wald/Hochland-Anteile; steuert Bäume, Gras, Felsen, Bodenfarbe), `planBoulders`; geplant: Höhenfeld-Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
+| `@reality/character-engine` | implementiert (Phase 3) | `CharacterDna` (`dnaFromSeed`, `parseDna`), Skelett (`BONES`, `BONE_PARENT`, `rigDimensions`, `solvePose` – Vorwärtskinematik), `Locomotion` (State Machine idle/walk/run/jump/fall/land, Überblendung, Schrittphase), Posen (`animate`, Boden-Ausrichtung), `buildBodyGeometry` (Low-Poly-Körper mit Knochen-Indizes). Nur Daten und Mathematik, kein Rendering; die Babylon-Anbindung (`CharacterView`) liegt im Client | engine-core |
 | `packages/npc-intelligence` | geplant | Behavior Trees, Utility AI, Tagesabläufe | engine-core |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |
 | `packages/multiplayer-client` | geplant (Phase 4) | Colyseus-Client, Prediction, Reconciliation | shared-game-logic |
@@ -88,6 +92,13 @@ Die Testwelt ist über `?seed=` reproduzierbar.
 2. Sonst WebGL 2 (`Engine`). Der Grund des Fallbacks wird protokolliert.
 3. WebGL 1 wird **abgelehnt** (`UnsupportedBrowserError`) – keine Float-Render-Targets/MSAA-Targets garantiert.
 
+**Babylon-Fassade:** Sämtlicher Code importiert Babylon ausschließlich über `@reality/web-runtime/babylon`
+(`packages/web-runtime/src/babylon.ts`). Dort wird jedes Feature einzeln aus seinem Babylon-9-Modul importiert
+(statt des Gesamtpakets). Ergebnis: Initial-Download 466 KB gzip statt 1.622 KB; Shader werden je Backend
+(GLSL oder WGSL) erst bei Bedarf nachgeladen. Neue Babylon-Features werden nur dort ergänzt.
+Die Variante `babylon.global.ts` liefert dieselben Symbole aus dem globalen UMD-Build (Build-Modus `cdn`,
+siehe README); ein Unit-Test stellt sicher, dass beide Fassaden dieselben Exporte haben.
+
 Es werden nur Babylon-Kernfeatures mit nativen WGSL-Shadern verwendet (PBR, Standard, Post-Processing,
 Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (glslang/twgsl) vom CDN laden.
 
@@ -96,9 +107,9 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 | Feature | Umsetzung | Status |
 |---|---|---|
 | PBR | `PBRMaterial` (Albedo, Roughness, Metallic) | ✅ |
-| Umgebungslicht/Reflexionen | Gradient-Himmelskuppel, einmalig per `ReflectionProbe` in eine Cubemap gerendert | ✅ |
+| Umgebungslicht/Reflexionen | Gradient-Himmelskuppel; dieselbe Verlaufsfunktion (`skyGradient.ts`) erzeugt auf der CPU eine 64²-Cubemap, die einmalig per `HDRFiltering` (GGX) vorgefiltert wird. Keine `ReflectionProbe` – deren Render-Target-Cubemap verursachte dunkle Einzelpixel auf rauen PBR-Flächen (siehe ROADMAP) | ✅ |
 | Schatten | `CascadedShadowGenerator`, PCF, Kaskaden/Auflösung je Qualitätsstufe | ✅ |
-| HDR, Tonemapping, Bloom | `DefaultRenderingPipeline` (HDR, ACES, Bloom ab „high“) | ✅ |
+| HDR, Tonemapping, Bloom | `DefaultRenderingPipeline` (HDR, Tonemapping Khronos PBR Neutral, Bloom ab „high“) | ✅ |
 | Antialiasing | MSAA 4× (high/ultra) bzw. FXAA (low/medium) | ✅ |
 | Instancing | Kisten als GPU-Instanzen einer Quell-Mesh | ✅ |
 | Frustum Culling | Babylon-Standard; statische Meshes mit `freezeWorldMatrix()` | ✅ |
@@ -110,15 +121,19 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 
 - `QualityController` (engine-core, reine Logik, getestet): beobachtet Frametimes in Fenstern zu 90 Frames,
   stuft bei p90 > 1,2 × Budget herunter, erst nach 3 Fenstern mit p90 < 0,6 × Budget wieder herauf; Cooldown gegen Pendeln.
+  Weil Frametimes an VSync gebunden sind, zusätzlich **Probe-Aufstieg**: nach 20 stabilen Fenstern (p90 ≤ 1,1 × Budget)
+  Versuch der nächsten Stufe; scheitert er, Rückkehr und verdoppelte Wartezeit für diese Stufe (max. 8×).
 - `QUALITY_PROFILES` (web-runtime, reine Daten): Pixel-Ratio-Deckel, Renderskalierung, Schatten, MSAA/FXAA, Bloom, Sichtweite.
 - `RenderQuality.apply(tier)` setzt das Profil in Babylon um (Schatten-Generator wird nur bei Änderung neu gebaut).
 - Starttier konservativ per `pickInitialTier` (Backend, mobil, CPU-Kerne). Manuell: `?quality=` oder Taste **Q**.
 
 ### 4.4 Eingabe
 
-`ActionMap` (engine-core) bildet physische Tasten (`KeyboardEvent.code`, layoutunabhängig – WASD funktioniert
+`ActionMap` (engine-core) bildet physische Tasten und analoge Achsen (`KeyboardEvent.code`, layoutunabhängig – WASD funktioniert
 auch auf QWERTZ/AZERTY) auf benannte Aktionen ab. Der Spieler-Input wird im Fixed-Step zu einem
-`MoveIntent` übersetzt. **Dieser Intent ist später genau das, was an den autoritativen Server geschickt wird.**
+`MoveIntent` übersetzt. Auf Touch-Geräten liefert `TouchControls` (web-runtime) einen virtuellen Stick
+(analoge Achse, Vollausschlag = Rennen) und eine Sprung-Taste; Tastatur und Touch speisen dieselben Aktionen.
+**Dieser Intent ist später genau das, was an den autoritativen Server geschickt wird.**
 
 ## 5. Gemeinsame Spiellogik (`shared-game-logic`)
 
@@ -140,9 +155,18 @@ Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
   Spielerposition, Effekte und HUD werden aktualisiert.
 - **Draw-Call-Sparen:** Figuren werden aus Primitiven gebaut und pro beweglichem Teil zu einem Mesh mit
   Vertex-Farben verschmolzen (`ModelBuilder`), danach per `instantiateHierarchy` als GPU-Instanzen gespawnt.
-  Bäume, Farne, Felsen, Moos, Partikel und Geschosse sind Thin Instances (je Sorte ein Draw Call);
+  Bäume, Farne, Felsen, Moos, Partikel und Geschosse sind Thin Instances (je Sorte und Kachel ein Draw Call);
   alle Ruinenwände sind ein einziges Mesh.
 - Keine externen Assets: alle Texturen werden zur Laufzeit auf Canvas gezeichnet, Sounds per WebAudio synthetisiert.
+- **Gelände (Mission 1):** `jungleTerrain.ts` beschreibt das Tal als reine Höhenfunktion (Rauschen aus der
+  `terrain-engine`, Bergkämme außerhalb des Spielrechtecks, Terrassen unter Ruinen/Zielen – sich berührende
+  Terrassen teilen eine Höhe). Daraus entstehen `HeightField` und Mesh; `MissionWorld.groundAt` liefert die
+  Bodenhöhe an Bewegungssystem, Geschosse, Granaten (Abprall am Hang), Schuss-Strahl (Abtasten + Bisektion),
+  Kamera, Marker und Modelle. Kollider stehen auf dem Gelände (Unterkante unter dem tiefsten Punkt).
+  Flache Missionen liefern 0 – derselbe Code.
+- **Himmel:** alle Missionen nutzen `DaylightEnvironment` mit fester Uhrzeit (Dschungel 8:42 in den Tropen,
+  Lager Sonnenuntergang); eine Missionsfunktion stimmt danach Nebel und Licht nach (Dunst im Dschungel,
+  Deckenlicht im Bunker, wo Kuppel und Wolken ausgeblendet sind).
 - **Missionen als Daten:** `data.ts` beschreibt Karte, Wände (Türen mit `door`-Id), Gegner und Ziele
   (`reach`, `clear`, `hold` mit Wellen und optionalem `open`, `rescue`). `buildMissionWorld` baut daraus je Thema
   (Dschungel, Bunker, Lager) Umgebung, Kollisionsboxen, Lichter und Deko; beim Missionswechsel werden Welt,

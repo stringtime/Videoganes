@@ -1,4 +1,4 @@
-import { DynamicTexture, Texture, type Scene } from '@babylonjs/core';
+import { DynamicTexture, Texture, type Scene } from './babylon.js';
 import { heightToNormal } from './normalMap.js';
 
 /**

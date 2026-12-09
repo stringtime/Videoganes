@@ -16,6 +16,21 @@ declare global {
         entities: number;
         player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
         cameraYaw: number;
+        environmentLighting: string;
+        groundHeight: number;
+        trees: number;
+        treeTiles: number;
+        treeShadowTiles: number;
+        frontToBack: boolean;
+        gpuTimer: boolean;
+        houses: number;
+        cameraDistance: number;
+        boulders: number;
+        time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
+        biome: string;
+        character: { look: number; height: number; state: 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land'; weights: Record<string, number>; phase: number; vertices: number; bones: number };
+        groundCover: { enabled: boolean; patches: number; drawn: number };
+        terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
       } | null;
     };
     __KOHORTE__?: {
@@ -31,11 +46,12 @@ declare global {
         music: { theme: string; level: number; enabled: boolean };
         gamepad: { connected: boolean; active: boolean };
         effects: { ssao: boolean; sunShafts: boolean; filmic: boolean };
+        terrain: { meshes: number; trees: number; groundCover: number; minHeight: number; maxHeight: number; sky: string };
         objectiveIndex: number;
         objective: string;
         enemiesAlive: number;
         kills: number;
-        player: { x: number; z: number; hp: number; shield: number; down: boolean; ammo: number; grenades: number };
+        player: { x: number; y: number; z: number; hp: number; shield: number; down: boolean; ammo: number; grenades: number };
         squad: Array<{ name: string; x: number; z: number; down: boolean; hp: number }>;
         bolts: number;
         particles: number;

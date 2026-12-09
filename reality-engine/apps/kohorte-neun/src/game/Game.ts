@@ -1,15 +1,18 @@
 import {
   Color3,
   Constants,
+  CreateCylinder,
+  CreatePlane,
+  CreateSphere,
+  CreateTorus,
   DynamicTexture,
   Matrix,
   Mesh,
-  MeshBuilder,
   StandardMaterial,
   Vector3,
   Viewport,
   type Scene,
-} from '@babylonjs/core';
+} from '@reality/web-runtime/babylon';
 import {
   ActionMap,
   PreviousTransformC,
@@ -51,7 +54,9 @@ import {
   FirstPersonCamera,
   GamepadInput,
   KeyboardInput,
+  QUALITY_PROFILES,
   RenderNodeC,
+  RenderOrder,
   RenderQuality,
   createRenderSyncSystem,
   lookCurve,
@@ -196,11 +201,13 @@ export interface GameSnapshot {
   music: { theme: string; level: number; enabled: boolean };
   gamepad: { connected: boolean; active: boolean };
   effects: { ssao: boolean; sunShafts: boolean; filmic: boolean };
+  /** World diagnostics: static meshes, trees, ground-cover clumps, height span of the valley (0 on flat maps). */
+  terrain: { meshes: number; trees: number; groundCover: number; minHeight: number; maxHeight: number; sky: string };
   objectiveIndex: number;
   objective: string;
   enemiesAlive: number;
   kills: number;
-  player: { x: number; z: number; hp: number; shield: number; down: boolean; ammo: number; grenades: number };
+  player: { x: number; y: number; z: number; hp: number; shield: number; down: boolean; ammo: number; grenades: number };
   squad: Array<{ name: string; x: number; z: number; down: boolean; hp: number }>;
   bolts: number;
   particles: number;
@@ -217,6 +224,7 @@ export class KohorteGame {
   state: GameState = 'menu';
   readonly camera: FirstPersonCamera;
   renderQuality!: RenderQuality;
+  private renderOrder: RenderOrder | null = null;
   private missionIndex = 0;
   private mission: MissionDef = MISSIONS[0]!;
   private world: MissionWorld | null = null;
@@ -314,7 +322,7 @@ export class KohorteGame {
     this.viewModel.root.position.set(0.26, -0.24, 0.52);
     this.viewModel.root.scaling.setAll(0.8);
     for (const mesh of this.viewModel.meshes) mesh.renderingGroupId = 1;
-    this.muzzleFlash = MeshBuilder.CreatePlane('muzzle-flash', { size: 0.26 }, scene);
+    this.muzzleFlash = CreatePlane('muzzle-flash', { size: 0.26 }, scene);
     this.muzzleFlash.parent = this.viewModel.root;
     this.muzzleFlash.position.set(0, 0.015, 0.72);
     this.muzzleFlash.renderingGroupId = 1;
@@ -336,7 +344,7 @@ export class KohorteGame {
     grenadeMat.diffuseColor = Color3.FromHexString('#2a2e28');
     grenadeMat.emissiveColor = Color3.FromHexString('#ff5a2a').scale(0.35);
     for (let i = 0; i < 8; i++) {
-      const g = MeshBuilder.CreateSphere(`grenade-${i}`, { diameter: 0.24, segments: 8 }, scene);
+      const g = CreateSphere(`grenade-${i}`, { diameter: 0.24, segments: 8 }, scene);
       g.material = grenadeMat;
       g.isPickable = false;
       g.setEnabled(false);
@@ -344,7 +352,7 @@ export class KohorteGame {
     }
 
     // Objective zone: glowing open cylinder + hold marker ring.
-    this.zone = MeshBuilder.CreateCylinder('objective-zone', { diameter: 2, height: 6, tessellation: 40, cap: Mesh.NO_CAP }, scene);
+    this.zone = CreateCylinder('objective-zone', { diameter: 2, height: 6, tessellation: 40, cap: Mesh.NO_CAP }, scene);
     const zoneMat = new StandardMaterial('objective-zone', scene);
     zoneMat.disableLighting = true;
     zoneMat.emissiveColor = Color3.FromHexString('#ff7a3a');
@@ -354,7 +362,7 @@ export class KohorteGame {
     zoneMat.disableDepthWrite = true;
     this.zone.material = zoneMat;
     this.zone.isPickable = false;
-    this.holdRing = MeshBuilder.CreateTorus('hold-ring', { diameter: 1.2, thickness: 0.08, tessellation: 32 }, scene);
+    this.holdRing = CreateTorus('hold-ring', { diameter: 1.2, thickness: 0.08, tessellation: 32 }, scene);
     const ringMat = new StandardMaterial('hold-ring', scene);
     ringMat.disableLighting = true;
     ringMat.emissiveColor = Color3.FromHexString('#7fd0ff');
@@ -398,7 +406,7 @@ export class KohorteGame {
 
     // --- Systems -------------------------------------------------------------
     // The bounds object is kept by reference and updated per mission.
-    const movement = createCharacterMovementSystem({ gravity: 20, groundHeight: () => 0, bounds: this.bounds });
+    const movement = createCharacterMovementSystem({ gravity: 20, groundHeight: (x, z) => this.ground(x, z), bounds: this.bounds });
     core
       .addFixedSystem(createTransformSnapshotSystem())
       .addFixedSystem({ name: 'kohorte-player', update: ({ dt }) => this.state === 'play' && this.updatePlayer(dt) })
@@ -435,6 +443,8 @@ export class KohorteGame {
         if (quality) quality.addShadowCaster(mesh);
         else pendingCasters.push(mesh);
       },
+      // Ground-cover density follows the tier the world is built for.
+      profile: QUALITY_PROFILES[runtime.quality.tier],
     } as unknown as RenderQuality;
     const world = buildMissionWorld(scene, this.mission, casterProxy, this.options.seed);
     this.world = world;
@@ -455,6 +465,12 @@ export class KohorteGame {
     if (this.mission.theme !== 'metal') q.enableSunShafts(world.environment.sun.direction, this.mission.theme === 'camp' ? '#ffb070' : '#fff0c8');
     runtime.setQualityApplier((tier) => q.apply(tier));
 
+    // Opaque meshes front to back (the engine's RenderOrder): the dense jungle
+    // hides most of the terrain and sky, which are shaded last.
+    this.renderOrder ??= new RenderOrder(scene);
+    for (const { mesh, layer } of world.drawLast) this.renderOrder.setLayer(mesh, layer);
+    this.renderOrder.frontToBack = true;
+
     this.boxes = world.boxes;
     for (const box of this.boxes) {
       const entity = core.world.createEntity();
@@ -466,7 +482,7 @@ export class KohorteGame {
     this.doorsOpened = 0;
 
     const spot = world.shuttleSpot;
-    this.shuttle.root.position.set(spot.x, spot.airborne ? 60 : 0, spot.z);
+    this.shuttle.root.position.set(spot.x, world.groundAt(spot.x, spot.z) + (spot.airborne ? 60 : 0), spot.z);
     this.shuttle.root.rotation.y = spot.yaw;
     this.shuttle.root.setEnabled(this.mission.theme !== 'metal');
     for (const mesh of this.shuttle.meshes) q.addShadowCaster(mesh);
@@ -651,7 +667,7 @@ export class KohorteGame {
     const rescue = this.mission.objectives.find((o) => o.kind === 'rescue');
     if (rescue && rescue.kind === 'rescue') {
       const captive = this.templates.nadel.spawn('captive-nadel');
-      captive.root.position.set(rescue.x, 0, rescue.z);
+      captive.root.position.set(rescue.x, this.ground(rescue.x, rescue.z), rescue.z);
       for (const mesh of captive.meshes) this.renderQuality.addShadowCaster(mesh);
       this.captive = captive;
     }
@@ -667,8 +683,9 @@ export class KohorteGame {
     const enemy = kind in ENEMIES ? ENEMIES[kind as EnemyKind] : null;
     const squad = kind in SQUAD ? SQUAD[kind as SquadKey] : null;
     const radius = enemy?.radius ?? 0.45;
-    const transform = world.add(entity, TransformC, createTransform(x, 0, z, yaw));
-    const prev = world.add(entity, PreviousTransformC, createTransform(x, 0, z, yaw));
+    const y = this.ground(x, z);
+    const transform = world.add(entity, TransformC, createTransform(x, y, z, yaw));
+    const prev = world.add(entity, PreviousTransformC, createTransform(x, y, z, yaw));
     const body = world.add(entity, CharacterBodyC, { velocity: vec3(), radius, grounded: true });
     const speed = kind === 'player' ? PLAYER_SPEED.walk : (enemy?.speed ?? 6);
     const motor = world.add(entity, CharacterMotorC, {
@@ -687,7 +704,7 @@ export class KohorteGame {
     let model: ModelInstance | null = null;
     if (kind !== 'player') {
       model = this.templates[kind].spawn(`${kind}-${entity}`);
-      model.root.position.set(x, 0, z);
+      model.root.position.set(x, y, z);
       model.root.rotation.y = yaw;
       for (const mesh of model.meshes) this.renderQuality.addShadowCaster(mesh);
       world.add(entity, RenderNodeC, model.root);
@@ -740,6 +757,35 @@ export class KohorteGame {
 
   private currentObjective(): ObjectiveDef | undefined {
     return this.mission.objectives[this.objectiveIndex];
+  }
+
+  /** Ground height of the current mission (0 on flat maps). */
+  private ground(x: number, z: number): number {
+    return this.world ? this.world.groundAt(x, z) : 0;
+  }
+
+  /**
+   * Distance along a ray (unit `dir`) to the ground, at most `max`: marches in
+   * 0.5 m steps, then bisects the crossing (the terrain is smooth at that scale).
+   */
+  private rayGround(origin: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, max: number): number {
+    const above = (t: number): boolean => origin.y + dir.y * t > this.ground(origin.x + dir.x * t, origin.z + dir.z * t);
+    let prev = 0;
+    for (let t = 0.5; t <= max; t += 0.5) {
+      if (above(t)) {
+        prev = t;
+        continue;
+      }
+      let lo = prev;
+      let hi = t;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (above(mid)) lo = mid;
+        else hi = mid;
+      }
+      return hi;
+    }
+    return max;
   }
 
   private los(a: Unit | { x: number; z: number }, b: Unit): boolean {
@@ -806,9 +852,9 @@ export class KohorteGame {
       return;
     }
     this.kills++;
-    this.fx.burst(p.x, u.aimHeight, p.z, '#ffb070', 30, 6, 2, 0.16);
-    this.fx.burst(p.x, u.aimHeight, p.z, '#ff5a2a', 14, 4, 1, 0.22);
-    this.fx.smoke(p.x, u.aimHeight * 0.6, p.z, 6, '#2a2624', 1.2);
+    this.fx.burst(p.x, p.y + u.aimHeight, p.z, '#ffb070', 30, 6, 2, 0.16);
+    this.fx.burst(p.x, p.y + u.aimHeight, p.z, '#ff5a2a', 14, 4, 1, 0.22);
+    this.fx.smoke(p.x, p.y + u.aimHeight * 0.6, p.z, 6, '#2a2624', 1.2);
     this.sfx.noise(0.25, 0.07, p.x, p.z);
     if (this.focus === u) this.focus = null;
     this.removeUnit(u);
@@ -816,14 +862,14 @@ export class KohorteGame {
 
   private shoot(u: Unit, target: Unit, damage: number, spread: number, pellets: number): void {
     const p = u.transform.position;
-    const h0 = u.aimHeight;
+    const h0 = p.y + u.aimHeight;
     const ox = p.x + Math.sin(u.face) * (u.body.radius + 0.5);
     const oz = p.z + Math.cos(u.face) * (u.body.radius + 0.5);
     const t = target.transform.position;
     const speed = u.team === 'f' ? 48 : 24;
     for (let i = 0; i < pellets; i++) {
       let dx = t.x - ox;
-      let dy = target.aimHeight - h0;
+      let dy = t.y + target.aimHeight - h0;
       let dz = t.z - oz;
       const l = Math.hypot(dx, dy, dz) || 1;
       dx = dx / l + this.rng.range(-spread, spread);
@@ -909,7 +955,7 @@ export class KohorteGame {
         this.grenadeCount--;
         const d = this.camera.forward();
         const pos = p.transform.position;
-        this.throwGrenade('f', pos.x + d.x * 0.5, 1.4, pos.z + d.z * 0.5, d.x * 13, d.y * 13 + 5, d.z * 13);
+        this.throwGrenade('f', pos.x + d.x * 0.5, pos.y + 1.4, pos.z + d.z * 0.5, d.x * 13, d.y * 13 + 5, d.z * 13);
       }
       if (a.isActive('revive')) {
         const t = this.squad.find((s) => s.health.down && dist(s, p) < 2.2);
@@ -948,10 +994,10 @@ export class KohorteGame {
       const t = rayBox(origin, dir, box);
       if (t !== null && t < best) best = t;
     }
-    if (dir.y < -0.001) best = Math.min(best, -origin.y / dir.y);
+    best = Math.min(best, this.rayGround(origin, dir, best));
     for (const e of this.enemies) {
       const p = e.transform.position;
-      const t = raySphere(origin, dir, { x: p.x, y: e.aimHeight, z: p.z }, e.hitRadius);
+      const t = raySphere(origin, dir, { x: p.x, y: p.y + e.aimHeight, z: p.z }, e.hitRadius);
       if (t !== null && t < best) {
         best = t;
         hitEnemy = e;
@@ -985,9 +1031,8 @@ export class KohorteGame {
     if (this.mode === 'follow') {
       const origin = this.eye();
       const f = this.camera.forward();
-      let d = 14;
-      if (f.y < -0.02) d = Math.min(30, origin.y / -f.y);
       const dir = new Vector3(f.x, f.y, f.z);
+      let d = f.y < -0.02 ? this.rayGround(origin, dir, 30) : 14;
       for (const box of this.wallsAndTrees()) {
         const t = rayBox(origin, dir, box);
         if (t !== null && t < d) d = t - 1;
@@ -1018,7 +1063,7 @@ export class KohorteGame {
     let bestAngle = 0.12;
     for (const e of this.enemies) {
       const p = e.transform.position;
-      const dx = p.x - origin.x, dy = e.aimHeight - origin.y, dz = p.z - origin.z;
+      const dx = p.x - origin.x, dy = p.y + e.aimHeight - origin.y, dz = p.z - origin.z;
       const d = Math.hypot(dx, dy, dz) || 1;
       const angle = Math.acos(Math.max(-1, Math.min(1, (dx * f.x + dy * f.y + dz * f.z) / d)));
       if (angle < bestAngle + 0.6 / d && this.los(this.player, e)) {
@@ -1131,7 +1176,7 @@ export class KohorteGame {
           if (s.grenadeCooldown <= 0) {
             const near = this.enemies.filter((e) => dist(e, target) < 5).length;
             if (near >= 2 || target.kind === 'brute' || target.kind === 'turret') {
-              this.throwGrenade('f', sp.x, 1.5, sp.z, tp.x - sp.x, 7.5, tp.z - sp.z);
+              this.throwGrenade('f', sp.x, sp.y + 1.5, sp.z, tp.x - sp.x, 7.5, tp.z - sp.z);
               s.grenadeCooldown = 11;
               this.say('Kessel: »Granate raus!«');
             }
@@ -1266,11 +1311,12 @@ export class KohorteGame {
         b.y += (b.vy * dt) / 3;
         b.z += (b.vz * dt) / 3;
         const point = { x: b.x, y: b.y, z: b.z };
-        let blocked = b.y < 0 || b.x < -2 || b.z < -2 || b.x > this.mission.width + 2 || b.z > this.mission.depth + 2;
+        const floor = this.ground(b.x, b.z);
+        let blocked = b.y < floor || b.x < -2 || b.z < -2 || b.x > this.mission.width + 2 || b.z > this.mission.depth + 2;
         if (!blocked) for (const box of this.boxes) if (pointInBox(point, box)) { blocked = true; break; }
         if (blocked) {
           b.life = 0;
-          this.fx.burst(b.x, Math.max(0.05, b.y), b.z, b.team === 'f' ? '#bfe8ff' : '#ffb070', 5, 2.5, 1, 0.08);
+          this.fx.burst(b.x, Math.max(floor + 0.05, b.y), b.z, b.team === 'f' ? '#bfe8ff' : '#ffb070', 5, 2.5, 1, 0.08);
           break;
         }
         const targets = b.team === 'f' ? this.enemies : friends;
@@ -1278,7 +1324,7 @@ export class KohorteGame {
           if (u.health.down || u.dead) continue;
           const up = u.transform.position;
           const r = u.body.radius;
-          if (b.y < u.top && (b.x - up.x) ** 2 + (b.z - up.z) ** 2 < r * r * 1.3) {
+          if (b.y < up.y + u.top && b.y > up.y - 0.2 && (b.x - up.x) ** 2 + (b.z - up.z) ** 2 < r * r * 1.3) {
             this.hit(u, b.damage);
             b.life = 0;
             this.fx.burst(b.x, b.y, b.z, u.team === 'e' ? '#ffcf5a' : '#9fd8ff', 6, 3, 0, 0.1);
@@ -1303,8 +1349,9 @@ export class KohorteGame {
         nx = g.x;
         nz = g.z;
       }
-      if (ny < 0.12) {
-        ny = 0.12;
+      const floor = this.ground(nx, nz) + 0.12;
+      if (ny < floor) {
+        ny = floor;
         g.vy *= -0.35;
         g.vx *= 0.6;
         g.vz *= 0.6;
@@ -1434,11 +1481,12 @@ export class KohorteGame {
     const q = this.player.prev.position;
     const px = q.x + (p.x - q.x) * alpha;
     const pz = q.z + (p.z - q.z) * alpha;
+    const py = q.y + (p.y - q.y) * alpha;
     const down = this.player.health.down;
     this.camera.eyeHeight += ((down ? 0.45 : 1.62) - this.camera.eyeHeight) * Math.min(1, dt * 8);
     this.camera.roll += ((down ? 0.35 : 0) - this.camera.roll) * Math.min(1, dt * 6);
     const v = this.player.body.velocity;
-    this.camera.update({ x: px, y: 0, z: pz }, fdt, playing ? Math.hypot(v.x, v.z) : 0);
+    this.camera.update({ x: px, y: py, z: pz }, fdt, playing ? Math.hypot(v.x, v.z) : 0);
     this.sfx.listenerX = px;
     this.sfx.listenerZ = pz;
 
@@ -1469,7 +1517,7 @@ export class KohorteGame {
       }
       if (u.health.down) {
         m.root.rotation.z = (Math.PI / 2) * 0.95;
-        m.root.position.y = 0.25;
+        m.root.position.y = u.transform.position.y + 0.25;
       } else m.root.rotation.z = 0;
     }
 
@@ -1478,13 +1526,13 @@ export class KohorteGame {
     const o = this.currentObjective();
     if (o && 'x' in o) {
       this.zone.setEnabled(true);
-      this.zone.position.set(o.x, 3, o.z);
+      this.zone.position.set(o.x, this.ground(o.x, o.z) + 3, o.z);
       this.zone.scaling.set(o.r, 1, o.r);
       this.zone.visibility = 0.75 + Math.sin(t * 3) * 0.25;
     } else this.zone.setEnabled(false);
     if (this.mode === 'hold' && this.marker) {
       this.holdRing.setEnabled(true);
-      this.holdRing.position.set(this.marker.x, 0.06, this.marker.z);
+      this.holdRing.position.set(this.marker.x, this.ground(this.marker.x, this.marker.z) + 0.06, this.marker.z);
       this.holdRing.scaling.setAll(1 + Math.sin(t * 5) * 0.08);
     } else this.holdRing.setEnabled(false);
     const world = this.world!;
@@ -1498,15 +1546,16 @@ export class KohorteGame {
     if (spot.airborne) {
       const last = this.mission.objectives.length - 1;
       const lastObjective = this.mission.objectives[last];
-      let y = 60;
-      if (this.objectiveIndex > last) y = 0;
-      else if (this.objectiveIndex === last && lastObjective?.kind === 'hold') y = (1 - this.objectiveState.progress / lastObjective.seconds) * 55;
+      const base = world.groundAt(spot.x, spot.z);
+      let y = base + 60;
+      if (this.objectiveIndex > last) y = base;
+      else if (this.objectiveIndex === last && lastObjective?.kind === 'hold') y = base + (1 - this.objectiveState.progress / lastObjective.seconds) * 55;
       const root = this.shuttle.root;
       root.position.y += (y - root.position.y) * Math.min(1, dt * 2);
-      root.setEnabled(root.position.y < 58);
+      root.setEnabled(root.position.y < base + 58);
     }
 
-    if (playing) this.fx.ambience(world.ambient, px, pz);
+    if (playing) this.fx.ambience(world.ambient, px, py, pz);
     for (const fire of world.fires) if (Math.hypot(fire.x - px, fire.z - pz) < 70) this.fx.flame(fire.x, fire.z, dt);
     this.fx.update(fdt, this.camera.camera, this.bolts);
     this.music.update(dt, playing ? this.combatLevel(px, pz) : 0);
@@ -1541,7 +1590,7 @@ export class KohorteGame {
     for (const e of this.enemies) {
       const p = e.transform.position;
       if (Math.hypot(p.x - origin.x, p.z - origin.z) > 60) continue;
-      if (raySphere(origin, dir, { x: p.x, y: e.aimHeight, z: p.z }, e.hitRadius * 1.6) !== null) return true;
+      if (raySphere(origin, dir, { x: p.x, y: p.y + e.aimHeight, z: p.z }, e.hitRadius * 1.6) !== null) return true;
     }
     return false;
   }
@@ -1586,15 +1635,15 @@ export class KohorteGame {
 
     // World-space markers projected to the screen.
     const list: Array<{ x: number; y: number; z: number; color: string; label: string }> = [];
-    if (o && 'x' in o) list.push({ x: o.x, y: 2.6, z: o.z, color: '#ff5a2a', label: o.kind === 'hold' ? 'Halten' : o.kind === 'rescue' ? 'Nadel' : 'Ziel' });
+    if (o && 'x' in o) list.push({ x: o.x, y: this.ground(o.x, o.z) + 2.6, z: o.z, color: '#ff5a2a', label: o.kind === 'hold' ? 'Halten' : o.kind === 'rescue' ? 'Nadel' : 'Ziel' });
     for (const s of this.squad) {
       if (s.health.down) {
-        list.push({ x: s.transform.position.x, y: 1, z: s.transform.position.z, color: '#5ab8ff', label: `F · ${s.name} ${Math.round((s.health.revive / REVIVE_TIME_SQUAD) * 100)}%` });
+        list.push({ x: s.transform.position.x, y: s.transform.position.y + 1, z: s.transform.position.z, color: '#5ab8ff', label: `F · ${s.name} ${Math.round((s.health.revive / REVIVE_TIME_SQUAD) * 100)}%` });
       }
     }
     if (this.focus && !this.focus.dead) {
       const fp = this.focus.transform.position;
-      list.push({ x: fp.x, y: this.focus.top + 0.6, z: fp.z, color: '#ff8a5a', label: 'Ziel' });
+      list.push({ x: fp.x, y: fp.y + this.focus.top + 0.6, z: fp.z, color: '#ff8a5a', label: 'Ziel' });
     }
     const canvas = this.runtime.canvas;
     const w = canvas.clientWidth;
@@ -1633,12 +1682,14 @@ export class KohorteGame {
       music: { theme: this.music.currentTheme, level: this.music.level, enabled: this.music.enabled },
       gamepad: { connected: this.pad.connected, active: this.padActive },
       effects: this.renderQuality.effects,
+      terrain: this.terrainStats(),
       objectiveIndex: this.objectiveIndex,
       objective: o?.text ?? '',
       enemiesAlive: this.enemies.filter((e) => !e.dead).length,
       kills: this.kills,
       player: {
         x: p.transform.position.x,
+        y: p.transform.position.y,
         z: p.transform.position.z,
         hp: p.health.hp,
         shield: p.health.shield,
@@ -1653,6 +1704,21 @@ export class KohorteGame {
       freeLook: this.camera.freeLook,
       cameraYaw: this.camera.yaw,
     };
+  }
+
+  private terrainStats(): GameSnapshot['terrain'] {
+    const world = this.world!;
+    let minHeight = 0;
+    let maxHeight = 0;
+    if (world.valley) {
+      minHeight = Infinity;
+      maxHeight = -Infinity;
+      for (const h of world.valley.field.heights) {
+        if (h < minHeight) minHeight = h;
+        if (h > maxHeight) maxHeight = h;
+      }
+    }
+    return { ...world.stats, minHeight, maxHeight, sky: world.environment.environmentLighting };
   }
 
   /** Test hooks, only exposed with ?debug=1. */
@@ -1674,8 +1740,10 @@ export class KohorteGame {
         const t = this.player.transform.position;
         t.x = x;
         t.z = z;
+        t.y = this.ground(x, z);
         this.player.prev.position.x = x;
         this.player.prev.position.z = z;
+        this.player.prev.position.y = t.y;
         this.player.lastPos.x = x;
         this.player.lastPos.z = z;
       },

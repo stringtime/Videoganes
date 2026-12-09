@@ -1,4 +1,4 @@
-import { UniversalCamera, Vector3, type Scene } from '@babylonjs/core';
+import { UniversalCamera, Vector3, type Scene } from './babylon.js';
 import type { Vec3 } from '@reality/engine-core';
 import { applyLookDelta, clampPitch, lookDirection, wrapAngle } from './firstPersonMath.js';
 

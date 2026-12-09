@@ -1,0 +1,17 @@
+{
+  "name": "@reality/terrain-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic, renderer-independent terrain: seeded noise, height fields, mesh data. Runs on client and server.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@reality/engine-core": "workspace:*"
+  }
+}

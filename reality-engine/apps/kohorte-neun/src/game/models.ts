@@ -1,15 +1,17 @@
 import {
   Color3,
   Color4,
+  CreateBox,
+  CreateCylinder,
+  CreateSphere,
   Mesh,
-  MeshBuilder,
   PBRMaterial,
   StandardMaterial,
   TransformNode,
   VertexBuffer,
   type AbstractMesh,
   type Scene,
-} from '@babylonjs/core';
+} from '@reality/web-runtime/babylon';
 import type { EnemyKind, SoldierLook } from './data.js';
 
 /**
@@ -104,17 +106,17 @@ class ModelBuilder {
     // Model frame → Babylon: forward a → z, side b → x.
     switch (shape.kind) {
       case 'box':
-        mesh = MeshBuilder.CreateBox(id, { width: shape.b, height: shape.h, depth: shape.a }, this.scene);
+        mesh = CreateBox(id, { width: shape.b, height: shape.h, depth: shape.a }, this.scene);
         break;
       case 'sphere':
-        mesh = MeshBuilder.CreateSphere(id, { diameter: shape.r * 2, segments: shape.segments }, this.scene);
+        mesh = CreateSphere(id, { diameter: shape.r * 2, segments: shape.segments }, this.scene);
         mesh.scaling.set(shape.sb, shape.sh, shape.sa);
         break;
       case 'cylinder':
-        mesh = MeshBuilder.CreateCylinder(id, { diameterTop: shape.top * 2, diameterBottom: shape.bottom * 2, height: shape.h, tessellation: shape.tess }, this.scene);
+        mesh = CreateCylinder(id, { diameterTop: shape.top * 2, diameterBottom: shape.bottom * 2, height: shape.h, tessellation: shape.tess }, this.scene);
         break;
       case 'cone':
-        mesh = MeshBuilder.CreateCylinder(id, { diameterTop: 0, diameterBottom: shape.r * 2, height: shape.h, tessellation: shape.tess }, this.scene);
+        mesh = CreateCylinder(id, { diameterTop: 0, diameterBottom: shape.r * 2, height: shape.h, tessellation: shape.tess }, this.scene);
         break;
     }
     mesh.position.set(pb, py, pa);

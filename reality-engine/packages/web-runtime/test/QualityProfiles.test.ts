@@ -7,14 +7,21 @@ describe('QualityProfiles', () => {
   it('defines a profile for every tier with monotonically non-decreasing cost', () => {
     let prevView = 0;
     let prevShadow = 0;
+    let prevCover = 0;
     for (const tier of QUALITY_TIERS) {
       const p = QUALITY_PROFILES[tier];
       expect(p.tier).toBe(tier);
       expect(p.viewDistance).toBeGreaterThan(prevView);
       const shadowCost = p.shadows.enabled ? p.shadows.mapSize * p.shadows.cascades : 0;
       expect(shadowCost).toBeGreaterThanOrEqual(prevShadow);
+      // Ground cover cost ~ area × density.
+      const coverCost = p.groundCover.distance ** 2 * p.groundCover.density;
+      expect(coverCost).toBeGreaterThan(prevCover);
+      expect(p.groundCover.density).toBeLessThanOrEqual(1);
+      expect(p.groundCover.distance).toBeLessThan(p.viewDistance);
       prevView = p.viewDistance;
       prevShadow = shadowCost;
+      prevCover = coverCost;
     }
   });
 

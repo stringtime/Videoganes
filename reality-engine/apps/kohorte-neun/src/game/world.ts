@@ -1,10 +1,15 @@
 import {
   Color3,
   Constants,
+  CreateBox,
+  CreateCylinder,
+  CreateGround,
+  CreateIcoSphere,
+  CreatePlane,
+  CreateSphere,
   DynamicTexture,
   Matrix,
   Mesh,
-  MeshBuilder,
   PBRMaterial,
   PointLight,
   Quaternion,
@@ -15,11 +20,14 @@ import {
   type AbstractMesh,
   type Scene,
   type Texture,
-} from '@babylonjs/core';
+} from '@reality/web-runtime/babylon';
 import { Random, vec3 } from '@reality/engine-core';
 import type { StaticBox } from '@reality/shared-game-logic';
+import { buildTerrainMeshData } from '@reality/terrain-engine';
+import { groupIntoTiles, scatterPoints } from '@reality/world-engine';
 import { DaylightEnvironment, createNormalMap, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
 import type { MissionDef, Theme, WallDef } from './data.js';
+import { buildValley, jungleFlats, rectDistance, type Valley } from './jungleTerrain.js';
 import {
   barkTexture,
   campGround,
@@ -54,6 +62,14 @@ export interface WorldFrame {
 
 export interface MissionWorld {
   environment: DaylightEnvironment;
+  /** Ground height at mission coordinates (0 on flat maps). */
+  groundAt(x: number, z: number): number;
+  /** The jungle valley's height field, null on flat maps. */
+  valley: Valley | null;
+  /** Large background meshes drawn after everything else (front-to-back order): terrain, then sky. */
+  drawLast: ReadonlyArray<{ mesh: AbstractMesh; layer: number }>;
+  /** Static meshes and instances in the world (for diagnostics). */
+  stats: { meshes: number; trees: number; groundCover: number };
   /** Every static collider (walls, trees, crates, tents …). Doors are removed from it when opened. */
   boxes: StaticBox[];
   ambient: AmbientKind;
@@ -68,8 +84,8 @@ export interface MissionWorld {
 
 const linear = (hex: string): Color3 => Color3.FromHexString(hex).toLinearSpace();
 
-function boxCollider(cx: number, cz: number, w: number, d: number, h: number): StaticBox {
-  return { min: vec3(cx - w / 2, 0, cz - d / 2), max: vec3(cx + w / 2, h, cz + d / 2) };
+function boxCollider(cx: number, cz: number, w: number, d: number, h: number, base = 0, top = h): StaticBox {
+  return { min: vec3(cx - w / 2, base, cz - d / 2), max: vec3(cx + w / 2, top, cz + d / 2) };
 }
 
 /** Thin instances from a list of transforms (+ optional colour); one draw call per mesh. */
@@ -118,24 +134,60 @@ function crossedQuads(name: string, scene: Scene): Mesh {
   return mesh;
 }
 
-/** Sky, sun and fog per theme. */
-const ATMOSPHERE: Record<Theme, DaylightOptions & { sunColor: string; ambientGround: string }> = {
+/**
+ * Sky per theme on the engine's day-cycle environment (sky dome, sun disc,
+ * drifting clouds, image-based light from the same sky). `hours` and the
+ * latitude pick the sun; `tune` adjusts fog and lights after every
+ * `setTime` (jungle haze, the bunker's artificial light).
+ */
+interface Atmosphere extends DaylightOptions {
+  hours: number;
+  tune(environment: DaylightEnvironment, scene: Scene): void;
+  /** Hide dome, discs and clouds (indoors). */
+  indoor?: boolean;
+}
+
+const mixColor = (a: Color3, hex: string, t: number): Color3 => Color3.Lerp(a, Color3.FromHexString(hex), t);
+
+const ATMOSPHERE: Record<Theme, Atmosphere> = {
+  // Tropical morning: sun 35° up in the east, humid green haze between the trees.
   jungle: {
-    zenithColor: '#4d7a72', horizonColor: '#9bb48c', groundColor: '#3b4a30',
-    sunDirection: new Vector3(-0.35, -0.8, -0.25), sunIntensity: 2.3, ambientIntensity: 0.7, fogDensity: 0.024,
-    sunColor: '#ffe8b8', ambientGround: '#26341c',
+    hours: 8.7, latitude: 4, declination: 8, clearSky: 0.22, cloudSeed: 11,
+    tune: (env, scene) => {
+      scene.fogDensity = 0.02;
+      scene.fogColor = mixColor(scene.fogColor, '#a3b994', 0.6);
+      scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
+      // Humid air: the sky dome and clouds take on the green-grey of the haze.
+      (env.sky.material as StandardMaterial).emissiveColor.set(0.74, 0.84, 0.76);
+      (env.clouds.material as StandardMaterial).emissiveColor.scaleInPlace(0.92);
+      env.ambient.groundColor = Color3.FromHexString('#2c3a20');
+      env.sun.intensity *= 1.15;
+    },
   },
   // Indoors: the "sun" is the overhead lighting, fog is dust in the stale air.
   metal: {
-    zenithColor: '#0c0f0e', horizonColor: '#1a201d', groundColor: '#0c0f0e',
-    sunDirection: new Vector3(-0.2, -1, -0.3), sunIntensity: 2.4, ambientIntensity: 1.6, fogDensity: 0.022,
-    sunColor: '#d8ece4', ambientGround: '#2a302c',
+    hours: 12, indoor: true,
+    tune: (env, scene) => {
+      env.sun.direction.set(-0.2, -1, -0.3);
+      env.sun.diffuse = env.sun.specular = Color3.FromHexString('#d8ece4');
+      env.sun.intensity = 2.4;
+      env.ambient.diffuse = Color3.FromHexString('#a8bcb2');
+      env.ambient.groundColor = Color3.FromHexString('#2a302c');
+      env.ambient.intensity = 1.6;
+      scene.fogColor = Color3.FromHexString('#1a201d');
+      scene.fogDensity = 0.022;
+      scene.clearColor.set(0.05, 0.06, 0.06, 1);
+      scene.environmentIntensity = 0.35;
+    },
   },
-  // Dusk: low orange sun from the west, long shadows.
+  // Dusk: low orange sun in the west, long shadows.
   camp: {
-    zenithColor: '#2c2c4a', horizonColor: '#b8684a', groundColor: '#3a2418',
-    sunDirection: new Vector3(0.9, -0.22, -0.2), sunIntensity: 3, ambientIntensity: 0.6, fogDensity: 0.008,
-    sunColor: '#ffb46a', ambientGround: '#2e1c14',
+    hours: 18.55, latitude: 30, declination: 10, clearSky: 0.5, cloudSeed: 29,
+    tune: (env, scene) => {
+      scene.fogDensity = 0.008;
+      env.ambient.diffuse = mixColor(env.ambient.diffuse, '#ffc8a0', 0.4);
+      env.ambient.groundColor = Color3.FromHexString('#2e1c14');
+    },
   },
 };
 
@@ -147,6 +199,10 @@ class WorldBuilder {
   readonly doors = new Map<string, { meshes: Mesh[]; boxes: StaticBox[] }>();
   readonly W: number;
   readonly D: number;
+  /** Ground height; the jungle replaces it with its valley. */
+  groundAt: (x: number, z: number) => number = () => 0;
+  /** Lowest / highest ground under a rectangle. */
+  rangeUnder: (x0: number, z0: number, x1: number, z1: number) => { min: number; max: number } = () => ({ min: 0, max: 0 });
 
   constructor(
     readonly scene: Scene,
@@ -198,10 +254,16 @@ class WorldBuilder {
     return m;
   }
 
+  /** Collider standing on the ground (reaches a little below it on slopes). */
+  collider(cx: number, cz: number, w: number, d: number, h: number): StaticBox {
+    const { min, max } = this.rangeUnder(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2);
+    return boxCollider(cx, cz, w, d, h, min - 0.6, max + h);
+  }
+
   ground(texture: Texture, roughness: number, metallic = 0): void {
     const w = this.W + 90;
     const d = this.D + 90;
-    const ground = this.keep(MeshBuilder.CreateGround('ground', { width: w, height: d }, this.scene));
+    const ground = this.keep(CreateGround('ground', { width: w, height: d }, this.scene));
     ground.position.set(this.W / 2, 0, this.D / 2);
     texture.uScale = w / 10;
     texture.vScale = d / 10;
@@ -220,7 +282,7 @@ class WorldBuilder {
       new Vector4(0, 0, u(d), u(h)), new Vector4(0, 0, u(d), u(h)),
       new Vector4(0, 0, u(w), u(d)), new Vector4(0, 0, u(w), u(d)),
     ];
-    const mesh = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d, faceUV, wrap: true }, this.scene);
+    const mesh = CreateBox(name, { width: w, height: h, depth: d, faceUV, wrap: true }, this.scene);
     mesh.position.set(cx, cy, cz);
     return mesh;
   }
@@ -235,8 +297,10 @@ class WorldBuilder {
       const h = heightOf(w);
       const cx = w.x + w.w / 2;
       const cz = w.z + w.d / 2;
-      const mesh = this.box(`wall-${i}`, cx, h / 2, cz, w.w, h, w.d, w.door ? 100 : 3);
-      const collider = boxCollider(cx, cz, w.w, w.d, h);
+      // On slopes the wall reaches below the ground, so it never floats.
+      const collider = this.collider(cx, cz, w.w, w.d, h);
+      const total = collider.max.y - collider.min.y;
+      const mesh = this.box(`wall-${i}`, cx, collider.min.y + total / 2, cz, w.w, total, w.d, w.door ? 100 : 3);
       this.boxes.push(collider);
       if (w.door) {
         mesh.material = doorMat;
@@ -301,7 +365,7 @@ class WorldBuilder {
   }
 
   pointLight(name: string, color: string, x: number, y: number, z: number, intensity: number, range: number): PointLight {
-    const light = new PointLight(name, new Vector3(x, y, z), this.scene);
+    const light = new PointLight(name, new Vector3(x, y + this.groundAt(x, z), z), this.scene);
     light.diffuse = Color3.FromHexString(color);
     light.intensity = intensity;
     light.range = range;
@@ -317,110 +381,200 @@ class WorldBuilder {
 
 // ------------------------------------------------------------------ themes
 
-function buildJungle(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { update: (f: WorldFrame) => void } {
+/** Jungle trees outside the playable area: scattered on the ridges, in tiles of this size (m). */
+const JUNGLE_TILE = 48;
+
+function buildJungle(
+  b: WorldBuilder,
+  valley: Valley,
+): Pick<MissionWorld, 'shuttleSpot'> & { update: (f: WorldFrame) => void; trees: number; groundCover: number; terrain: Mesh } {
   const { scene, rng, W, D } = b;
-  b.ground(jungleGround(scene, rng.fork('ground')), 0.96);
-  const rockTex = rockTexture(scene, rng.fork('rock'));
-  const wallMat = b.pbr('ruin-wall', rockTex, 0.9);
-  b.walls(() => 3.6, () => wallMat, wallMat);
-
-  const caps = b.mission.walls.map((w) => ({ m: trs(w.x + w.w / 2, 3.68, w.z + w.d / 2, 0, w.w + 0.3, 0.25, w.d + 0.3) }));
-  b.instanced('moss-caps', MeshBuilder.CreateBox('moss-caps', { size: 1 }, scene), b.pbr('moss', '#3e5c2c', 0.95), caps, true);
-
+  const ground = b.groundAt;
   const exit = b.lastObjectiveSpot();
   // Parked just beyond the north edge, nose toward the landing zone, so the zone stays walkable.
   const shuttleSpot = { x: exit.x - 1, z: D + 2.5, yaw: Math.PI + 0.25, airborne: false };
 
-  const trunks: Array<{ m: Matrix }> = [];
-  const roots: Array<{ m: Matrix }> = [];
-  const crowns: Array<{ m: Matrix; c: Color3 }> = [];
-  const vines: Array<{ m: Matrix }> = [];
-  const crownColors = ['#2b4a22', '#355a28', '#24401c', '#3e6a2c'].map(linear);
-  const treeRng = rng.fork('trees');
-  const tree = (x: number, z: number, big: boolean): void => {
-    const h = big ? treeRng.range(14, 18) : treeRng.range(9, 14);
-    const s = big ? 1.5 : 1;
-    trunks.push({ m: trs(x, 0, z, treeRng.range(0, 6), s, h, s) });
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.57 + treeRng.range(-0.3, 0.3);
-      roots.push({ m: trs(x + Math.sin(a) * 0.45, 0.5, z + Math.cos(a) * 0.45, a, 0.35, 1.1, 0.9, 0.45) });
-    }
-    for (let k = 0; k < 4; k++) {
-      const r = treeRng.range(2.2, 3.6) * (big ? 1.4 : 1);
-      crowns.push({
-        m: trs(x + treeRng.range(-1.6, 1.6), h - treeRng.range(0, 2.5) + k * 0.4, z + treeRng.range(-1.6, 1.6), treeRng.range(0, 6), r, r * treeRng.range(0.45, 0.65), r),
-        c: crownColors[k % 4]!,
-      });
-    }
-    for (let k = 0; k < 3; k++) vines.push({ m: trs(x + treeRng.range(-1.5, 1.5), h - 4, z + treeRng.range(-1.5, 1.5), 0, 1, treeRng.range(3, 6), 1) });
-  };
-  b.scatter(46, 3, treeRng, (x, z) => {
-    tree(x, z, false);
-    b.boxes.push(boxCollider(x, z, TREE_COLLIDER * 2, TREE_COLLIDER * 2, 9));
+  // --- terrain: one mesh for the valley and its ridges, vertex-tinted by slope and height
+  const floorLevel = valley.heightAt(W / 2, D / 2);
+  const moss = [0.62, 0.78, 0.5] as const;
+  const mud = [0.78, 0.66, 0.5] as const;
+  const dark = [0.5, 0.6, 0.42] as const;
+  const data = buildTerrainMeshData(valley.field, (height, normalY) => {
+    const steep = Math.min(1, Math.max(0, (0.97 - normalY) * 6));
+    const high = Math.min(1, Math.max(0, (height - floorLevel - 2) / 10));
+    const base = moss.map((c, k) => c + (dark[k]! - c) * high);
+    return base.map((c, k) => c + (mud[k]! - c) * steep) as unknown as readonly [number, number, number];
   });
-  // A dense band of big trees just outside the playable rectangle hides the map edge
-  // (along the rectangle, not an ellipse, so no collider-less tree stands inside).
-  const perimeter = 2 * (W + D);
-  for (let k = 0; k < 80; k++) {
-    let t = ((k + treeRng.range(0, 0.6)) / 80) * perimeter;
-    const out = treeRng.range(4, 11);
-    let x: number;
-    let z: number;
-    if (t < W) [x, z] = [t, -out];
-    else if ((t -= W) < D) [x, z] = [W + out, t];
-    else if ((t -= D) < W) [x, z] = [W - t, D + out];
-    else [x, z] = [-out, D - (t - W)];
-    if (Math.hypot(x - shuttleSpot.x, z - shuttleSpot.z) < 9) continue;
-    tree(x, z, true);
-  }
+  const terrain = b.keep(new Mesh('valley', scene));
+  const vd = new VertexData();
+  vd.positions = data.positions;
+  vd.normals = data.normals;
+  vd.uvs = data.uvs;
+  vd.indices = data.indices;
+  if (data.colors) vd.colors = data.colors;
+  vd.applyToMesh(terrain);
+  terrain.position.set(valley.centerX, 0, valley.centerZ);
+  const groundTex = jungleGround(scene, rng.fork('ground'));
+  groundTex.uScale = groundTex.vScale = valley.field.size / 9;
+  const groundMat = b.pbr('valley', groundTex, 0.96);
+  groundMat.environmentIntensity = 0.5;
+  terrain.material = groundMat;
+  terrain.receiveShadows = true;
+  terrain.freezeWorldMatrix();
 
-  const trunk = MeshBuilder.CreateCylinder('trunks', { diameterTop: 0.52, diameterBottom: 0.84, height: 1, tessellation: 8 }, scene);
-  trunk.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
+  // --- ruins: stone walls on the slope, moss caps on top
+  const rockTex = rockTexture(scene, rng.fork('rock'));
+  const wallMat = b.pbr('ruin-wall', rockTex, 0.9);
+  b.walls(() => 3.6, () => wallMat, wallMat);
+  const caps = b.mission.walls.map((w) => {
+    const top = b.rangeUnder(w.x, w.z, w.x + w.w, w.z + w.d).max + 3.6;
+    return { m: trs(w.x + w.w / 2, top + 0.08, w.z + w.d / 2, 0, w.w + 0.3, 0.25, w.d + 0.3) };
+  });
+  b.instanced('moss-caps', CreateBox('moss-caps', { size: 1 }, scene), b.pbr('moss', '#3e5c2c', 0.95), caps, true);
+
+  // --- trees: geometry shared by the playable area and the ridges
+  const crownColors = ['#2b4a22', '#355a28', '#24401c', '#3e6a2c'].map(linear);
+  const trunkGeo = CreateCylinder('trunk-geo', { diameterTop: 0.52, diameterBottom: 0.84, height: 1, tessellation: 8 }, scene);
+  trunkGeo.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
+  const crownGeo = CreateIcoSphere('crown-geo', { radius: 1, subdivisions: 1, flat: true }, scene);
   const bark = barkTexture(scene, rng.fork('bark'));
   bark.vScale = 4;
-  b.instanced('trunks', trunk, b.pbr('bark', bark, 0.95), trunks, true);
-  b.instanced('roots', MeshBuilder.CreateCylinder('roots', { diameterTop: 0, diameterBottom: 2, height: 1, tessellation: 5 }, scene), b.pbr('roots', '#463624', 0.95), roots, true);
+  const barkMat = b.pbr('bark', bark, 0.95);
   const crownMat = b.pbr('crowns', '#ffffff', 0.85);
   crownMat.albedoColor = Color3.White();
-  b.instanced('crowns', MeshBuilder.CreateIcoSphere('crowns', { radius: 1, subdivisions: 1, flat: true }, scene), crownMat, crowns, true);
-  const vine = MeshBuilder.CreateCylinder('vines', { diameter: 0.06, height: 1, tessellation: 4 }, scene);
-  vine.bakeTransformIntoVertices(Matrix.Translation(0, -0.5, 0));
-  b.instanced('vines', vine, b.pbr('vines', '#2e4a20'), vines, false);
+  type TreeParts = { trunks: Array<{ m: Matrix }>; crowns: Array<{ m: Matrix; c: Color3 }>; roots: Array<{ m: Matrix }>; vines: Array<{ m: Matrix }> };
+  const parts = (): TreeParts => ({ trunks: [], crowns: [], roots: [], vines: [] });
+  const tree = (into: TreeParts, random: Random, x: number, z: number, big: boolean, crownCount: number): void => {
+    const y = ground(x, z) - 0.3;
+    const h = big ? random.range(15, 20) : random.range(9, 14);
+    const s = big ? 1.5 : 1;
+    into.trunks.push({ m: trs(x, y, z, random.range(0, 6), s, h, s) });
+    for (let k = 0; k < crownCount; k++) {
+      const r = random.range(2.2, 3.6) * (big ? 1.5 : 1);
+      into.crowns.push({
+        m: trs(x + random.range(-1.6, 1.6), y + h - random.range(0, 2.5) + k * 0.4, z + random.range(-1.6, 1.6), random.range(0, 6), r, r * random.range(0.45, 0.65), r),
+        c: crownColors[(k + Math.floor(random.range(0, 4))) % 4]!,
+      });
+    }
+    if (crownCount < 3) return;
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.57 + random.range(-0.3, 0.3);
+      const rx = x + Math.sin(a) * 0.45;
+      const rz = z + Math.cos(a) * 0.45;
+      into.roots.push({ m: trs(rx, ground(rx, rz) + 0.4, rz, a, 0.35, 1.1, 0.9, 0.45) });
+    }
+    for (let k = 0; k < 3; k++) into.vines.push({ m: trs(x + random.range(-1.5, 1.5), y + h - 4, z + random.range(-1.5, 1.5), 0, 1, random.range(3, 6), 1) });
+  };
 
-  // Ferns: crossed alpha-tested quads, ~900 in one draw call. Gamma tints on purpose.
-  const fernRng = rng.fork('ferns');
-  const ferns: Array<{ m: Matrix; c: Color3 }> = [];
-  const fernTint = ['#d8ecc4', '#c4dcb0', '#e4f2d0'].map((h) => Color3.FromHexString(h));
-  b.scatter(900, 0.9, fernRng, (x, z) => {
-    const s = fernRng.range(0.9, 1.8);
-    ferns.push({ m: trs(x, 0, z, fernRng.range(0, 6), s, fernRng.range(0.7, 1.4), s), c: fernTint[ferns.length % 3]! });
+  // Inside the playable area: full trees with colliders (cover and obstacles).
+  const inner = parts();
+  const treeRng = rng.fork('trees');
+  let trees = 0;
+  b.scatter(52, 3, treeRng, (x, z) => {
+    tree(inner, treeRng, x, z, false, 4);
+    b.boxes.push(b.collider(x, z, TREE_COLLIDER * 2, TREE_COLLIDER * 2, 9));
+    trees++;
   });
-  b.instanced('ferns', crossedQuads('ferns', scene), foliageMaterial(scene, 'fern', fernTexture(scene, rng.fork('fern'))), ferns, false);
+  // Thin-instance buffers live on the geometry: every mesh gets its own copy.
+  const trunkData = VertexData.ExtractFromMesh(trunkGeo);
+  const crownData = VertexData.ExtractFromMesh(crownGeo);
+  const clone = (mesh: Mesh, name: string): Mesh => {
+    const copy = new Mesh(name, scene);
+    (mesh === trunkGeo ? trunkData : crownData).applyToMesh(copy);
+    return copy;
+  };
+  b.instanced('trunks', clone(trunkGeo, 'trunks'), barkMat, inner.trunks, true);
+  b.instanced('crowns', clone(crownGeo, 'crowns'), crownMat, inner.crowns, true);
+  b.instanced('roots', CreateCylinder('roots', { diameterTop: 0, diameterBottom: 2, height: 1, tessellation: 5 }, scene), b.pbr('roots', '#463624', 0.95), inner.roots, true);
+  const vine = CreateCylinder('vines', { diameter: 0.06, height: 1, tessellation: 4 }, scene);
+  vine.bakeTransformIntoVertices(Matrix.Translation(0, -0.5, 0));
+  b.instanced('vines', vine, b.pbr('vines', '#2e4a20'), inner.vines, false);
 
+  // The ridges: a dense jungle wall from the world engine's seeded scatter, tiled
+  // so the camera culls whole tiles; only tiles along the valley cast shadows.
+  const half = valley.field.size / 2;
+  const outerSeed = `${b.mission.id}:ridge-trees`;
+  const ridge = scatterPoints({ seed: outerSeed, halfSize: half - 4, cellSize: 5.2 }, (lx, lz) => {
+    const x = lx + valley.centerX;
+    const z = lz + valley.centerZ;
+    const out = rectDistance(x, z, { x0: 0, z0: 0, x1: W, z1: D });
+    if (out < 3.5) return 0;
+    if (Math.hypot(x - shuttleSpot.x, z - shuttleSpot.z) < 11) return 0;
+    return Math.min(0.92, 0.35 + out * 0.06);
+  }).map((p) => ({ x: p.x + valley.centerX, z: p.z + valley.centerZ, u: p.u, v: p.v }));
+  for (const tile of groupIntoTiles(ridge, JUNGLE_TILE)) {
+    const into = parts();
+    const tileRng = new Random(`${outerSeed}:${tile.column}:${tile.row}`);
+    for (const p of tile.items) tree(into, tileRng, p.x, p.z, p.u < 0.7, p.v < 0.5 ? 2 : 3);
+    trees += tile.items.length;
+    const nearValley = rectDistance(tile.minX + tile.size / 2, tile.minZ + tile.size / 2, { x0: 0, z0: 0, x1: W, z1: D }) < tile.size * 0.75;
+    const id = `${tile.column}:${tile.row}`;
+    b.instanced(`ridge-trunks-${id}`, clone(trunkGeo, `ridge-trunks-${id}`), barkMat, into.trunks, nearValley).thinInstanceRefreshBoundingInfo(false);
+    b.instanced(`ridge-crowns-${id}`, clone(crownGeo, `ridge-crowns-${id}`), crownMat, into.crowns, nearValley).thinInstanceRefreshBoundingInfo(false);
+  }
+  trunkGeo.dispose();
+  crownGeo.dispose();
+
+  // --- ground cover: ferns and grass tufts, density by quality tier, tiled for culling
+  const density = b.quality.profile?.groundCover.density ?? 0.7;
+  const coverSeed = `${b.mission.id}:ground-cover`;
+  const cover = scatterPoints({ seed: coverSeed, halfSize: half - 2, cellSize: 1.25 }, (lx, lz) => {
+    const x = lx + valley.centerX;
+    const z = lz + valley.centerZ;
+    if (rectDistance(x, z, { x0: -6, z0: -6, x1: W + 6, z1: D + 6 }) > 0) return 0;
+    if (b.blocked(x, z, 0.7) || b.nearPath(x, z, 0.3)) return 0;
+    return 0.55 * density;
+  });
+  const fernTint = ['#d8ecc4', '#c4dcb0', '#e4f2d0'].map((h) => Color3.FromHexString(h));
+  const grassTint = ['#86c878', '#74b468'].map((h) => Color3.FromHexString(h));
+  const fernMat = foliageMaterial(scene, 'fern', fernTexture(scene, rng.fork('fern')));
+  const grassMat = foliageMaterial(scene, 'jungle-grass', grassTexture(scene, rng.fork('grass-tex')));
+  const items = cover.map((p) => ({ x: p.x + valley.centerX, z: p.z + valley.centerZ, u: p.u, v: p.v }));
+  for (const tile of groupIntoTiles(items, 24)) {
+    const ferns: Array<{ m: Matrix; c: Color3 }> = [];
+    const grass: Array<{ m: Matrix; c: Color3 }> = [];
+    for (const p of tile.items) {
+      const y = ground(p.x, p.z) - 0.05;
+      if (p.u < 0.62) {
+        const s = 0.9 + p.v * 0.9;
+        ferns.push({ m: trs(p.x, y, p.z, p.u * 40, s, 0.7 + p.v * 0.7, s), c: fernTint[ferns.length % 3]! });
+      } else {
+        const s = 0.7 + p.v * 0.6;
+        grass.push({ m: trs(p.x, y, p.z, p.v * 40, s, 0.45 + p.u * 0.5, s), c: grassTint[grass.length % 2]! });
+      }
+    }
+    const id = `${tile.column}:${tile.row}`;
+    if (ferns.length) b.instanced(`ferns-${id}`, crossedQuads(`ferns-${id}`, scene), fernMat, ferns, false).thinInstanceRefreshBoundingInfo(false);
+    if (grass.length) b.instanced(`grass-${id}`, crossedQuads(`grass-${id}`, scene), grassMat, grass, false).thinInstanceRefreshBoundingInfo(false);
+  }
+
+  // --- rocks, half sunk into the slope
   const rockRng = rng.fork('rocks');
   const rocks: Array<{ m: Matrix }> = [];
   b.scatter(90, 1.2, rockRng, (x, z) => {
     const s = rockRng.range(0.3, 0.9);
-    rocks.push({ m: trs(x, s * 0.25, z, rockRng.range(0, 6), s, s * 0.6, s * rockRng.range(0.8, 1.3)) });
+    rocks.push({ m: trs(x, ground(x, z) + s * 0.15, z, rockRng.range(0, 6), s, s * 0.6, s * rockRng.range(0.8, 1.3)) });
   });
-  b.instanced('rocks', MeshBuilder.CreateIcoSphere('rocks', { radius: 1, subdivisions: 1, flat: true }, scene), b.pbr('rocks', rockTex, 0.9), rocks, true);
+  b.instanced('rocks', CreateIcoSphere('rocks', { radius: 1, subdivisions: 1, flat: true }, scene), b.pbr('rocks', rockTex, 0.9), rocks, true);
 
-  // Signal relay (objective 1) with a blinking light.
+  // --- signal relay (objective 1) with a blinking light
   const relay = b.mission.objectives[0];
   const at = relay && 'x' in relay ? relay : { x: W / 2, z: D / 2 };
+  const gy = ground(at.x, at.z);
   const metal = b.pbr('relay-metal', '#2a2e2a', 0.5, 0.6);
-  const pole = b.keep(MeshBuilder.CreateCylinder('relay-pole', { diameterTop: 0.16, diameterBottom: 0.24, height: 3.4, tessellation: 6 }, scene), true);
-  pole.position.set(at.x, 1.7, at.z);
+  const pole = b.keep(CreateCylinder('relay-pole', { diameterTop: 0.16, diameterBottom: 0.24, height: 3.4, tessellation: 6 }, scene), true);
+  pole.position.set(at.x, gy + 1.7, at.z);
   pole.material = metal;
-  const base = b.keep(MeshBuilder.CreateBox('relay-base', { width: 0.6, height: 0.4, depth: 0.4 }, scene));
-  base.position.set(at.x, 0.2, at.z);
+  const base = b.keep(CreateBox('relay-base', { width: 0.6, height: 0.4, depth: 0.4 }, scene));
+  base.position.set(at.x, gy + 0.2, at.z);
   base.material = metal;
-  const beacon = b.keep(MeshBuilder.CreateSphere('relay-light', { diameter: 0.28, segments: 8 }, scene));
-  beacon.position.set(at.x, 3.5, at.z);
+  const beacon = b.keep(CreateSphere('relay-light', { diameter: 0.28, segments: 8 }, scene));
+  beacon.position.set(at.x, gy + 3.5, at.z);
   beacon.material = b.glow('relay-light', '#ffb090');
 
-  return { shuttleSpot, update: (f) => beacon.setEnabled(Math.sin(f.t * 5) > 0) };
+  return { shuttleSpot, trees, groundCover: cover.length, terrain, update: (f) => beacon.setEnabled(Math.sin(f.t * 5) > 0) };
 }
+
 
 function foliageMaterial(scene: Scene, name: string, texture: Texture): PBRMaterial {
   const m = new PBRMaterial(name, scene);
@@ -429,8 +583,8 @@ function foliageMaterial(scene: Scene, name: string, texture: Texture): PBRMater
   m.useAlphaFromAlbedoTexture = true;
   m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
   m.alphaCutOff = 0.45;
+  // Both faces keep the upward normal: lit like the ground they grow on, no black backsides.
   m.backFaceCulling = false;
-  m.twoSidedLighting = true;
   m.roughness = 0.8;
   m.environmentIntensity = 0.4;
   return m;
@@ -456,7 +610,7 @@ function buildBunker(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { upd
     shellMesh.receiveShadows = true;
     b.keep(shellMesh);
   }
-  const ceiling = b.keep(MeshBuilder.CreatePlane('ceiling', { width: W + 4, height: D + 4, sideOrientation: Mesh.DOUBLESIDE }, scene));
+  const ceiling = b.keep(CreatePlane('ceiling', { width: W + 4, height: D + 4, sideOrientation: Mesh.DOUBLESIDE }, scene));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(W / 2, H, D / 2);
   ceiling.material = b.pbr('ceiling', '#16191a', 0.8, 0.4);
@@ -464,7 +618,7 @@ function buildBunker(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { upd
   // Light strips in the ceiling grid (unlit, feed the bloom).
   const strips: Array<{ m: Matrix }> = [];
   for (let x = 5; x < W; x += 10) for (let z = 6; z < D; z += 12) strips.push({ m: trs(x, H - 0.05, z, 0, 2.6, 0.08, 0.3) });
-  b.instanced('light-strips', MeshBuilder.CreateBox('strips', { size: 1 }, scene), b.glow('strip', '#e8fff8'), strips, false);
+  b.instanced('light-strips', CreateBox('strips', { size: 1 }, scene), b.glow('strip', '#e8fff8'), strips, false);
 
   // Pipes along long walls.
   const pipes: Array<{ m: Matrix }> = [];
@@ -483,29 +637,29 @@ function buildBunker(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { upd
       }
     }
   }
-  b.instanced('pipes', MeshBuilder.CreateCylinder('pipes', { diameter: 1, height: 1, tessellation: 8 }, scene), b.pbr('pipes', '#5a5f58', 0.35, 0.8), pipes, false);
+  b.instanced('pipes', CreateCylinder('pipes', { diameter: 1, height: 1, tessellation: 8 }, scene), b.pbr('pipes', '#5a5f58', 0.35, 0.8), pipes, false);
 
   // Crates (cover) with colliders.
   const crateRng = rng.fork('crates');
   const crates: Array<{ m: Matrix; c: Color3 }> = [];
   b.scatter(28, 1.2, crateRng, (x, z) => {
     crates.push({ m: trs(x, 0.5, z, crateRng.range(0, 1.6), crateRng.range(0.8, 1.2), 1, 1), c: crates.length % 2 ? new Color3(0.8, 0.85, 0.8) : Color3.White() });
-    b.boxes.push(boxCollider(x, z, 1, 1, 1));
+    b.boxes.push(b.collider(x, z, 1, 1, 1));
   });
   const crateMat = b.pbr('crates', metalWall(scene, rng.fork('crate')), 0.6, 0.4);
-  b.instanced('crates', MeshBuilder.CreateBox('crates', { size: 1 }, scene), crateMat, crates, true);
+  b.instanced('crates', CreateBox('crates', { size: 1 }, scene), crateMat, crates, true);
 
   // Alarm light (pulses while a hold objective runs) and the data core.
   const alarm = b.pointLight('alarm', '#ff3a1a', 35, 4, 40, 0, 22);
   const coreX = 100;
   const coreZ = 40;
   b.pointLight('core-light', '#5affd0', coreX, 3.5, coreZ, 18, 18);
-  const coreMesh = b.keep(MeshBuilder.CreateCylinder('data-core', { diameterTop: 1.2, diameterBottom: 1.6, height: 2.4, tessellation: 12 }, scene), true);
+  const coreMesh = b.keep(CreateCylinder('data-core', { diameterTop: 1.2, diameterBottom: 1.6, height: 2.4, tessellation: 12 }, scene), true);
   coreMesh.position.set(coreX, 1.2, coreZ);
   const coreMat = b.pbr('data-core', '#1a2a28', 0.3, 0.6);
   coreMat.emissiveColor = linear('#1aa088');
   coreMesh.material = coreMat;
-  b.boxes.push(boxCollider(coreX, coreZ, 1.2, 1.2, 2.4));
+  b.boxes.push(b.collider(coreX, coreZ, 1.2, 1.2, 2.4));
 
   return {
     shuttleSpot: { x: -100, z: -100, yaw: 0, airborne: false },
@@ -534,28 +688,28 @@ function buildCamp(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot' | 'fires'>
     poles.push({ m: trs(x, 0, z, 0, 1, 8, 1) });
     heads.push({ m: trs(x, 8, z, 0, 0.7, 0.4, 0.7) });
     cones.push({ m: trs(x, 4, z, 0, 8, 8, 8) });
-    b.boxes.push(boxCollider(x, z, 0.4, 0.4, 8));
+    b.boxes.push(b.collider(x, z, 0.4, 0.4, 8));
   }
-  const pole = MeshBuilder.CreateCylinder('poles', { diameterTop: 0.24, diameterBottom: 0.36, height: 1, tessellation: 6 }, scene);
+  const pole = CreateCylinder('poles', { diameterTop: 0.24, diameterBottom: 0.36, height: 1, tessellation: 6 }, scene);
   pole.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
   b.instanced('poles', pole, b.pbr('poles', '#2a2522', 0.6, 0.5), poles, true);
-  b.instanced('lamp-heads', MeshBuilder.CreateBox('lamp-heads', { size: 1 }, scene), b.glow('lamp', '#fff4d0'), heads, false);
+  b.instanced('lamp-heads', CreateBox('lamp-heads', { size: 1 }, scene), b.glow('lamp', '#fff4d0'), heads, false);
   const coneMat = b.glow('light-cone', '#ffe8b0');
   coneMat.opacityTexture = coneTexture(scene);
   coneMat.alphaMode = Constants.ALPHA_ADD;
   coneMat.alpha = 0.16;
   coneMat.disableDepthWrite = true;
   coneMat.backFaceCulling = false;
-  b.instanced('light-cones', MeshBuilder.CreateCylinder('cones', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 20, cap: Mesh.NO_CAP }, scene), coneMat, cones, false);
+  b.instanced('light-cones', CreateCylinder('cones', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 20, cap: Mesh.NO_CAP }, scene), coneMat, cones, false);
 
   // Tents (four-sided cones) with colliders.
   const tents: Array<{ m: Matrix }> = [];
   for (const [x, z] of [[12, 40], [45, 10], [78, 73], [118, 72]] as const) {
     if (b.blocked(x, z, 3)) continue;
     tents.push({ m: trs(x, 1.3, z, Math.PI / 4, 3.8, 2.6, 3.8) });
-    b.boxes.push(boxCollider(x, z, 3.2, 3.2, 2.6));
+    b.boxes.push(b.collider(x, z, 3.2, 3.2, 2.6));
   }
-  b.instanced('tents', MeshBuilder.CreateCylinder('tents', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 4 }, scene), b.pbr('tents', '#6b6248', 0.95), tents, true);
+  b.instanced('tents', CreateCylinder('tents', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 4 }, scene), b.pbr('tents', '#6b6248', 0.95), tents, true);
 
   // Dry grass.
   const grassRng = rng.fork('grass');
@@ -567,17 +721,17 @@ function buildCamp(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot' | 'fires'>
   const fence: Array<{ m: Matrix }> = [];
   for (let x = 2; x < W; x += 3) for (const z of [0.6, D - 0.6]) fence.push({ m: trs(x, 1.1, z, 0, 0.12, 2.2, 0.12) });
   for (let z = 2; z < D; z += 3) for (const x of [0.6, W - 0.6]) fence.push({ m: trs(x, 1.1, z, 0, 0.12, 2.2, 0.12) });
-  b.instanced('fence', MeshBuilder.CreateBox('fence', { size: 1 }, scene), b.pbr('fence', '#3a3a36', 0.5, 0.6), fence, false);
+  b.instanced('fence', CreateBox('fence', { size: 1 }, scene), b.pbr('fence', '#3a3a36', 0.5, 0.6), fence, false);
 
   // Burning barrels: real point lights, flames come from the effect system.
   const fires: Fire[] = [];
   const barrelMat = b.pbr('barrel', '#4a3a30', 0.6, 0.5);
   for (const [x, z] of [[33, 62], [88, 30], [100, 62]] as const) {
     if (b.blocked(x, z, 1)) continue;
-    const barrel = b.keep(MeshBuilder.CreateCylinder('barrel', { diameter: 0.7, height: 1, tessellation: 12 }, scene), true);
+    const barrel = b.keep(CreateCylinder('barrel', { diameter: 0.7, height: 1, tessellation: 12 }, scene), true);
     barrel.position.set(x, 0.5, z);
     barrel.material = barrelMat;
-    b.boxes.push(boxCollider(x, z, 0.7, 0.7, 1));
+    b.boxes.push(b.collider(x, z, 0.7, 0.7, 1));
     fires.push({ x, z, light: b.pointLight('fire', '#ff8a3a', x, 1.8, z, 25, 14) });
   }
 
@@ -592,25 +746,48 @@ function buildCamp(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot' | 'fires'>
 }
 
 export function buildMissionWorld(scene: Scene, mission: MissionDef, quality: RenderQuality, seed: string): MissionWorld {
-  const a = ATMOSPHERE[mission.theme];
-  const environment = new DaylightEnvironment(scene, a);
-  environment.sun.diffuse = Color3.FromHexString(a.sunColor);
-  environment.ambient.groundColor = Color3.FromHexString(a.ambientGround);
-  if (mission.theme === 'metal') environment.ambient.diffuse = Color3.FromHexString('#a8bcb2');
-  if (mission.theme === 'camp') environment.ambient.diffuse = Color3.FromHexString('#ffc8a0');
+  const atmosphere = ATMOSPHERE[mission.theme];
+  const environment = new DaylightEnvironment(scene, atmosphere);
+  const applySky = (nowMs: number): void => {
+    environment.setTime(atmosphere.hours, nowMs);
+    atmosphere.tune(environment, scene);
+  };
+  applySky(0);
+  if (atmosphere.indoor) for (const mesh of [environment.sky, environment.sunDisc, environment.moonDisc, environment.clouds]) mesh.setEnabled(false);
 
   const b = new WorldBuilder(scene, mission, quality, seed);
-  const theme =
-    mission.theme === 'jungle' ? { ...buildJungle(b), fires: [] } : mission.theme === 'metal' ? { ...buildBunker(b), fires: [] } : buildCamp(b);
+  let valley: Valley | null = null;
+  let stats = { trees: 0, groundCover: 0 };
+  const drawLast: Array<{ mesh: AbstractMesh; layer: number }> = [environment.sky, environment.clouds].map((mesh) => ({ mesh, layer: 2 }));
+  let theme: Pick<MissionWorld, 'shuttleSpot' | 'fires'> & { update: (f: WorldFrame) => void };
+  if (mission.theme === 'jungle') {
+    valley = buildValley({ seed: `${seed}:${mission.id}`, width: mission.width, depth: mission.depth, flats: jungleFlats(mission) });
+    const v = valley;
+    b.groundAt = v.heightAt;
+    b.rangeUnder = v.rangeUnder;
+    const jungle = buildJungle(b, v);
+    stats = { trees: jungle.trees, groundCover: jungle.groundCover };
+    drawLast.push({ mesh: jungle.terrain, layer: 1 });
+    theme = { ...jungle, fires: [] };
+  } else if (mission.theme === 'metal') theme = { ...buildBunker(b), fires: [] };
+  else theme = buildCamp(b);
   const ambient: AmbientKind = mission.theme === 'jungle' ? 'spore' : mission.theme === 'metal' ? 'dust' : 'ember';
 
   return {
     environment,
+    groundAt: b.groundAt,
+    valley,
+    drawLast,
+    stats: { meshes: b.meshes.length, ...stats },
     boxes: b.boxes,
     ambient,
     fires: theme.fires,
     shuttleSpot: theme.shuttleSpot,
-    update: theme.update,
+    update: (f) => {
+      // Clouds drift; dome and image-based light are only rebuilt when the sky changes.
+      applySky(f.t * 1000);
+      theme.update(f);
+    },
     openDoor: (id) => {
       const door = b.doors.get(id);
       if (!door) return [];

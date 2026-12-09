@@ -1,15 +1,18 @@
 import {
   Color3,
   Constants,
+  CreateBox,
+  CreateGround,
+  CreatePlane,
+  CreateSphere,
   Mesh,
-  MeshBuilder,
   PointLight,
   StandardMaterial,
   Vector3,
   type Camera,
   type Scene,
   type Texture,
-} from '@babylonjs/core';
+} from '@reality/web-runtime/babylon';
 import type { Random } from '@reality/engine-core';
 import { dotTexture, scorchTexture, smokeTexture } from './textures.js';
 
@@ -41,7 +44,7 @@ class ParticlePool {
     texture: Texture,
     additive: boolean,
   ) {
-    const mesh = MeshBuilder.CreatePlane(name, { size: 1 }, scene);
+    const mesh = CreatePlane(name, { size: 1 }, scene);
     const material = new StandardMaterial(`${name}-mat`, scene);
     material.disableLighting = true;
     material.emissiveColor = Color3.White();
@@ -159,7 +162,7 @@ class StreakRenderer {
   private count = 0;
 
   constructor(scene: Scene, name: string, color: string, private readonly capacity: number) {
-    const mesh = MeshBuilder.CreateBox(name, { size: 1 }, scene);
+    const mesh = CreateBox(name, { size: 1 }, scene);
     const material = new StandardMaterial(`${name}-mat`, scene);
     material.disableLighting = true;
     material.emissiveColor = Color3.FromHexString(color);
@@ -252,7 +255,7 @@ export class Effects {
     this.blastLight.intensity = 0;
 
     for (let i = 0; i < 5; i++) {
-      const mesh = MeshBuilder.CreateSphere(`fireball-${i}`, { diameter: 2, segments: 12 }, scene);
+      const mesh = CreateSphere(`fireball-${i}`, { diameter: 2, segments: 12 }, scene);
       const material = new StandardMaterial(`fireball-${i}`, scene);
       material.disableLighting = true;
       material.emissiveColor = color('#ffd27a');
@@ -272,7 +275,7 @@ export class Effects {
     scorchMat.zOffset = -2;
     scorchMat.disableDepthWrite = true;
     for (let i = 0; i < 16; i++) {
-      const mesh = MeshBuilder.CreateGround(`scorch-${i}`, { width: 1, height: 1 }, scene);
+      const mesh = CreateGround(`scorch-${i}`, { width: 1, height: 1 }, scene);
       mesh.material = scorchMat;
       mesh.isPickable = false;
       mesh.setEnabled(false);
@@ -327,18 +330,18 @@ export class Effects {
   }
 
   /** Theme ambience around the viewer: jungle spores, bunker dust or camp embers. */
-  ambience(kind: 'spore' | 'dust' | 'ember', cx: number, cz: number): void {
+  ambience(kind: 'spore' | 'dust' | 'ember', cx: number, cy: number, cz: number): void {
     const r = this.rng;
     for (let k = 0; k < 3; k++) {
       const x = cx + r.range(-22, 22);
       const z = cz + r.range(-22, 22);
       if (kind === 'spore') {
         const bright = r.chance(0.2);
-        this.ambient.emit(x, r.range(0.3, 4), z, r.range(-0.2, 0.2), r.range(-0.05, 0.15), r.range(-0.2, 0.2), r.range(3, 6), bright ? 0.09 : 0.05, bright ? SPORE_BRIGHT : SPORE, bright ? 1 : 0.5, 0, 0);
+        this.ambient.emit(x, cy + r.range(0.3, 4), z, r.range(-0.2, 0.2), r.range(-0.05, 0.15), r.range(-0.2, 0.2), r.range(3, 6), bright ? 0.09 : 0.05, bright ? SPORE_BRIGHT : SPORE, bright ? 1 : 0.5, 0, 0);
       } else if (kind === 'dust') {
-        this.ambient.emit(x, r.range(0.3, 4.6), z, r.range(-0.1, 0.1), r.range(-0.04, 0.04), r.range(-0.1, 0.1), r.range(4, 7), 0.035, DUST, 0.45, 0, 0);
+        this.ambient.emit(x, cy + r.range(0.3, 4.6), z, r.range(-0.1, 0.1), r.range(-0.04, 0.04), r.range(-0.1, 0.1), r.range(4, 7), 0.035, DUST, 0.45, 0, 0);
       } else if (r.chance(0.5)) {
-        this.ambient.emit(x, r.range(0.2, 2), z, r.range(0.2, 0.8), r.range(0.3, 0.8), r.range(-0.3, 0.3), r.range(2, 4), r.range(0.03, 0.06), EMBER, 1, -0.05, 0);
+        this.ambient.emit(x, cy + r.range(0.2, 2), z, r.range(0.2, 0.8), r.range(0.3, 0.8), r.range(-0.3, 0.3), r.range(2, 4), r.range(0.03, 0.06), EMBER, 1, -0.05, 0);
       }
     }
   }
