@@ -26,6 +26,7 @@ declare global {
         houses: number;
         cameraDistance: number;
         groundCover: { enabled: boolean; patches: number; drawn: number };
+        terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
       } | null;
     };
   }

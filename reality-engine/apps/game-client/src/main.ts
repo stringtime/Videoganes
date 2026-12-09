@@ -27,6 +27,7 @@ export interface RealityDebugApi {
     houses: number;
     cameraDistance: number;
     groundCover: { enabled: boolean; patches: number; drawn: number };
+    terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
   } | null;
 }
 
@@ -95,6 +96,7 @@ async function boot(): Promise<void> {
       FPS: runtime.frameStats.fps().toFixed(0),
       'GPU-Zeit': gpuTimeLabel(),
       'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
+      Gelände: `LOD ${world.terrainChunks.levelCounts.join('/')} · ${(world.terrainChunks.vertexCount / 1000).toFixed(1)} k Vert.`,
       'Gras (G)': world.groundCover.enabled
         ? `${world.groundCover.drawnCount.toLocaleString('de-DE')} Büschel · ${world.groundCover.patchCount} Kacheln`
         : 'aus',
@@ -163,6 +165,12 @@ async function boot(): Promise<void> {
       gpuTimer: gpuTimer.supported,
       houses: world.village.houses.length,
       cameraDistance: world.camera.camera.radius,
+      terrain: {
+        chunks: world.terrainChunks.chunkCount,
+        levels: world.terrainChunks.levelCounts,
+        vertices: world.terrainChunks.vertexCount,
+        levelUnderPlayer: world.terrainChunks.levelAt(t.position.x, t.position.z),
+      },
       groundCover: { enabled: world.groundCover.enabled, patches: world.groundCover.patchCount, drawn: world.groundCover.drawnCount },
     };
   };

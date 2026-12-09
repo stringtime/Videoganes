@@ -32,7 +32,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform`, `rayAabbDistance` | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
 | `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
-| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData` | engine-core |
+| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData`, `buildTerrainChunkData`/`chunkEdgeError`/`chooseChunkLevel` (Chunks mit Detailstufen und Schürzen) | engine-core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |

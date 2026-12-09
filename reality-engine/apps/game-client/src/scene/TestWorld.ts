@@ -6,9 +6,8 @@ import {
   Mesh,
   TransformNode,
   Vector3,
-  VertexData,
 } from '@reality/web-runtime/babylon';
-import { DEFAULT_TERRAIN, buildTerrainMeshData, generateTerrain, type HeightField } from '@reality/terrain-engine';
+import { DEFAULT_TERRAIN, generateTerrain, type HeightField } from '@reality/terrain-engine';
 import { houseBounds, planTrees, planVillage, type VillagePlan } from '@reality/world-engine';
 import {
   PreviousTransformC,
@@ -45,6 +44,7 @@ import {
 import { createGroundMaterial, pbr } from './materials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
 import { GroundCover } from './groundCover.js';
+import { TerrainChunks } from './terrainChunks.js';
 import { createVillage } from './village.js';
 import {
   TOUCH_STICK_X,
@@ -107,6 +107,7 @@ export interface TestWorld {
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
   terrain: HeightField;
+  terrainChunks: TerrainChunks;
   forest: Forest;
   groundCover: GroundCover;
   village: VillagePlan;
@@ -172,25 +173,19 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const renderQuality = new RenderQuality(runtime.engine, scene, camera.camera, environment.sun);
   runtime.setQualityApplier((tier) => renderQuality.apply(tier));
 
-  // --- Ground: render mesh built from the same height field ---------------
-  const meshData = buildTerrainMeshData(terrain, (h, n, x, z) => terrainTint(h, n, x, z, village));
-  const ground = new Mesh('terrain', scene);
+  // --- Ground: chunked render mesh of the same height field (LOD by distance) ---
   // Front-to-back opaque order; terrain and sky last (they hide the least).
   const renderOrder = new RenderOrder(scene);
-  renderOrder.setLayer(ground, 1);
   renderOrder.setLayer(environment.sky, 2);
   renderOrder.frontToBack = true;
-  const vertexData = new VertexData();
-  vertexData.positions = meshData.positions;
-  vertexData.normals = meshData.normals;
-  vertexData.uvs = meshData.uvs;
-  vertexData.indices = meshData.indices;
-  if (meshData.colors) vertexData.colors = meshData.colors;
-  vertexData.applyToMesh(ground, false);
-  ground.material = createGroundMaterial(scene, rng.fork('ground'), DEFAULT_TERRAIN.size / 4);
-  ground.receiveShadows = true;
-  ground.isPickable = false;
-  ground.freezeWorldMatrix();
+  const terrainChunks = new TerrainChunks(
+    scene,
+    terrain,
+    createGroundMaterial(scene, rng.fork('ground'), DEFAULT_TERRAIN.size / 4),
+    renderOrder,
+    (h, n, x, z) => terrainTint(h, n, x, z, village),
+  );
+  terrainChunks.update(0, 0); // builds every chunk once, for the first frame
 
   /** Base height for an object with a square footprint: slightly sunk into slopes. */
   const baseHeight = (x: number, z: number, halfExtent: number): number =>
@@ -386,6 +381,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       update: () => forest.update(camera.camera.position.x, camera.camera.position.z),
     })
     .addFrameSystem({
+      name: 'terrain-lod',
+      update: () => terrainChunks.update(camera.camera.position.x, camera.camera.position.z),
+    })
+    .addFrameSystem({
       name: 'ground-cover',
       update: () => groundCover.update(camera.camera.position.x, camera.camera.position.z),
     });
@@ -395,6 +394,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     camera,
     environment,
     terrain,
+    terrainChunks,
     forest,
     groundCover,
     village,
@@ -409,6 +409,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
       touch.dispose();
       forest.dispose();
       groundCover.dispose();
+      terrainChunks.dispose();
       renderQuality.dispose();
       environment.dispose();
       camera.dispose();

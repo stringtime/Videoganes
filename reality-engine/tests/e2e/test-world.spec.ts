@@ -35,6 +35,7 @@ type Snapshot = {
   houses: number;
   cameraDistance: number;
   groundCover: { enabled: boolean; patches: number; drawn: number };
+  terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -81,6 +82,13 @@ test.describe('Milestone 1 – test world', () => {
     expect(first.entities).toBeGreaterThan(200);
     expect(first.trees).toBeGreaterThan(300);
     expect(first.houses).toBeGreaterThanOrEqual(8);
+    // Terrain: 6×6 chunks, full detail near the camera, coarser far away.
+    expect(first.terrain.chunks).toBe(36);
+    expect(first.terrain.levels.reduce((a, b) => a + b, 0)).toBe(36);
+    expect(first.terrain.levels[0]).toBeGreaterThan(0);
+    expect(first.terrain.levels[3]).toBeGreaterThan(0);
+    expect(first.terrain.levelUnderPlayer).toBe(0);
+    expect(first.terrain.vertices).toBeLessThan(241 * 241); // the former single mesh
 
     await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
     await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');
@@ -158,6 +166,7 @@ test.describe('Milestone 1 – test world', () => {
     const out = await snapshot(page);
     expect(Math.abs(out.groundHeight)).toBeGreaterThan(0.2); // hills, not the plateau
     expect(out.player.y).toBeCloseTo(out.groundHeight, 3); // feet on the rendered surface
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.terrain.levelUnderPlayer === 0); // streamed to full detail
     await page.screenshot({ path: testInfo.outputPath('terrain-hills.png') });
     expect(errors).toEqual([]);
   });

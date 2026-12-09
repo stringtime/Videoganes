@@ -8,3 +8,12 @@ export {
   type FlatZone,
   type TerrainOptions,
 } from './terrainGenerator.js';
+export {
+  buildTerrainChunkData,
+  chooseChunkLevel,
+  chunkBounds,
+  chunkEdgeError,
+  terrainChunkGrid,
+  type ChunkBuildOptions,
+  type ChunkSpec,
+} from './terrainChunks.js';
