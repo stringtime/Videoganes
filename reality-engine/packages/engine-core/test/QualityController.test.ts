@@ -106,4 +106,43 @@ describe('QualityController', () => {
     expect(qc.tier).toBe('high');
     expect(feed(qc, 50, 10)).toEqual([expect.objectContaining({ from: 'high', to: 'medium', reason: 'slow' })]);
   });
+
+  describe('hold tier', () => {
+    /** vsync pattern of a GPU slightly over budget: 7 frames at 16.7 ms, 3 at 33.3 ms (≈ 46 FPS, p90 33.3 ms). */
+    const feedVsync = (qc: QualityController, windows: number): QualityChange[] => {
+      const changes: QualityChange[] = [];
+      for (let w = 0; w < windows; w++) {
+        for (const ms of [16.7, 16.7, 33.3, 16.7, 16.7, 33.3, 16.7, 16.7, 33.3, 16.7]) {
+          const c = qc.sample(ms);
+          if (c) changes.push(c);
+        }
+      }
+      return changes;
+    };
+    const options = { warmupWindows: 0, windowFrames: 10, cooldownWindows: 0, holdTier: 'medium' } as const;
+
+    it('keeps the hold tier at ~46 FPS although p90 is over budget', () => {
+      const qc = new QualityController({ ...options, initialTier: 'medium' });
+      expect(feedVsync(qc, 20)).toHaveLength(0);
+      expect(qc.tier).toBe('medium');
+    });
+
+    it('still steps down from the hold tier below holdFps', () => {
+      const qc = new QualityController({ ...options, initialTier: 'medium' });
+      expect(feed(qc, 30, 10)).toEqual([expect.objectContaining({ from: 'medium', to: 'low', reason: 'slow', meanMs: 30 })]);
+    });
+
+    it('tiers above the hold tier keep the strict target', () => {
+      const qc = new QualityController({ ...options, initialTier: 'high' });
+      expect(feedVsync(qc, 1)).toEqual([expect.objectContaining({ from: 'high', to: 'medium', reason: 'slow' })]);
+      expect(feedVsync(qc, 20)).toHaveLength(0);
+      expect(qc.tier).toBe('medium');
+    });
+
+    it('does not probe upward while the hold tier runs below 60 FPS', () => {
+      const qc = new QualityController({ ...options, initialTier: 'medium', probeWindows: 3 });
+      expect(feedVsync(qc, 30)).toHaveLength(0);
+      expect(qc.tier).toBe('medium');
+    });
+  });
 });

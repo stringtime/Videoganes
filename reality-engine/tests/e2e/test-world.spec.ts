@@ -271,6 +271,22 @@ test.describe('Milestone 1 – touch devices', () => {
   });
 });
 
+test.describe('Milestone 1 – touch portrait', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('toolbar, title and overlay do not overlap', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    const brand = (await page.locator('.brand').boundingBox())!;
+    const tools = (await page.locator('.reality-touch-tools').boundingBox())!;
+    const overlay = (await page.locator('.reality-perf-overlay').boundingBox())!;
+    await page.screenshot({ path: testInfo.outputPath('portrait.png') });
+    expect(tools.y).toBeGreaterThanOrEqual(brand.y + brand.height);
+    expect(overlay.y).toBeGreaterThanOrEqual(tools.y + tools.height);
+    expect(tools.x + tools.width).toBeLessThanOrEqual(390);
+    expect(errors).toEqual([]);
+  });
+});
+
 test('touch controls stay hidden on desktop', async ({ page }) => {
   await openWorld(page, '?renderer=webgl2&quality=low&stats=0');
   await expect(page.locator('.reality-touch')).toBeHidden();

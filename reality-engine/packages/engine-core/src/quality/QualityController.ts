@@ -49,6 +49,16 @@ export interface QualityControllerOptions {
   maxProbeBackoff?: number;
   minTier?: QualityTier;
   maxTier?: QualityTier;
+  /**
+   * Tier that is kept under mild overload: there the controller only steps
+   * down when the *average* frame rate drops below `holdFps`. With vsync a
+   * GPU slightly over budget alternates 16.7 / 33.3 ms frames (p90 ≈ 33 ms)
+   * although ~45–50 FPS still play well. Tiers above keep the strict target.
+   * Default: none (strict everywhere).
+   */
+  holdTier?: QualityTier;
+  /** Minimum average FPS at `holdTier`. Default 40. */
+  holdFps?: number;
 }
 
 export interface QualityChange {
@@ -57,6 +67,8 @@ export interface QualityChange {
   /** slow: over budget · headroom: clearly under budget · probe: trial step up after a stable run. */
   reason: 'slow' | 'headroom' | 'probe';
   p90Ms: number;
+  /** Average frame time of the deciding window. */
+  meanMs: number;
 }
 
 export class QualityController {
@@ -75,6 +87,8 @@ export class QualityController {
   private stableWindows = 0;
   private readonly minIndex: number;
   private readonly maxIndex: number;
+  private readonly holdIndex: number;
+  private readonly holdMs: number;
   private window: number[] = [];
   private fastWindows = 0;
   private cooldown = 0;
@@ -96,6 +110,10 @@ export class QualityController {
     this.minIndex = QUALITY_TIERS.indexOf(options.minTier ?? 'low');
     this.maxIndex = QUALITY_TIERS.indexOf(options.maxTier ?? 'ultra');
     if (this.minIndex > this.maxIndex) throw new RangeError('minTier must not exceed maxTier');
+    this.holdIndex = options.holdTier ? QUALITY_TIERS.indexOf(options.holdTier) : -1;
+    const holdFps = options.holdFps ?? 40;
+    if (!(holdFps > 0)) throw new RangeError('holdFps must be > 0');
+    this.holdMs = 1000 / holdFps;
     const initial = QUALITY_TIERS.indexOf(options.initialTier);
     this.tierIndex = Math.min(Math.max(initial, this.minIndex), this.maxIndex);
   }
@@ -127,6 +145,7 @@ export class QualityController {
 
     const sorted = this.window.sort((a, b) => a - b);
     const p90Ms = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.9) - 1)]!;
+    const meanMs = sorted.reduce((sum, ms) => sum + ms, 0) / sorted.length;
     this.window = [];
 
     if (this.cooldown > 0) {
@@ -135,14 +154,16 @@ export class QualityController {
     }
 
     const from = this.tier;
-    if (p90Ms > this.budgetMs * this.downgradeFactor && this.tierIndex > this.minIndex) {
+    const slow =
+      this.tierIndex === this.holdIndex ? meanMs > this.holdMs : p90Ms > this.budgetMs * this.downgradeFactor;
+    if (slow && this.tierIndex > this.minIndex) {
       // Probing this tier again later has to wait longer.
       this.probeBackoff[this.tierIndex] = Math.min(this.maxProbeBackoff, this.probeBackoff[this.tierIndex]! * 2);
       this.tierIndex--;
       this.fastWindows = 0;
       this.stableWindows = 0;
       this.cooldown = this.cooldownWindows;
-      return { from, to: this.tier, reason: 'slow', p90Ms };
+      return { from, to: this.tier, reason: 'slow', p90Ms, meanMs };
     }
 
     this.stableWindows = p90Ms <= this.budgetMs * this.probeFactor ? this.stableWindows + 1 : 0;
@@ -154,7 +175,7 @@ export class QualityController {
         this.fastWindows = 0;
         this.stableWindows = 0;
         this.cooldown = this.cooldownWindows;
-        return { from, to: this.tier, reason: 'headroom', p90Ms };
+        return { from, to: this.tier, reason: 'headroom', p90Ms, meanMs };
       }
     } else {
       this.fastWindows = 0;
@@ -165,7 +186,7 @@ export class QualityController {
       this.fastWindows = 0;
       this.stableWindows = 0;
       this.cooldown = this.cooldownWindows;
-      return { from, to: this.tier, reason: 'probe', p90Ms };
+      return { from, to: this.tier, reason: 'probe', p90Ms, meanMs };
     }
     return null;
   }

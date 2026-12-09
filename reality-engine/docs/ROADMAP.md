@@ -87,6 +87,12 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
   Taste O schaltet zum Vergleich auf die Material-Reihenfolge zurück.
 - **GPU-Zeit im Overlay** über WebGPU-Timestamp-Queries (WebGL: Timer-Query, falls vorhanden; im Container nicht).
   Anders als die Bildzeit ist sie nicht auf den VSync-Takt gerundet. Messung auf echter GPU steht aus.
+  Apple-GPU (Safari, WebGPU): Feature gemeldet, aber keine Werte – Overlay zeigt „keine Werte“.
+- **Entscheidung des Nutzers: medium halten.** Auf medium stuft die Automatik erst ab, wenn der *Durchschnitt* unter
+  40 FPS fällt (`holdTier: 'medium'`, `holdFps: 40`); ~45–50 FPS dort spielen sich besser als low. Über medium gilt
+  weiter das strenge 60-FPS-Ziel, hochgestuft wird nur, wenn eine Stufe stabil 60 FPS hält.
+- **Touch:** Leiste „Qualität / Reihenfolge / Diagnose“ ersetzt Q / O / F3 auf Handy und Tablet; hochkant unter dem Titel.
+  Handy (Apple-GPU, WebGPU): Automatik hat sich per Probe bis high hochgearbeitet, 54–60 FPS.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 

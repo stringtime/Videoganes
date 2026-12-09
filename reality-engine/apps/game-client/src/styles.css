@@ -78,4 +78,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1018; }
   color: var(--ink); font: 600 13px/1 system-ui, sans-serif; touch-action: manipulation;
 }
 .reality-touch-tool:active { background: #7cc4ff55; }
+/* Narrow (portrait) screens: toolbar below the title, overlay below the toolbar. */
+@media (max-width: 600px) {
+  .reality-touch-tools { top: max(58px, calc(env(safe-area-inset-top) + 46px)); left: 12px; justify-content: flex-end; flex-wrap: wrap; }
+}
+@media (max-width: 600px) and (any-pointer: coarse) { .reality-perf-overlay { top: 104px; } }
 @media (pointer: coarse) { .help { display: none; } }

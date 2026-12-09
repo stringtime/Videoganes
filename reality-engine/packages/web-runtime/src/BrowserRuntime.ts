@@ -60,7 +60,9 @@ export class BrowserRuntime {
       qualityOption === 'auto'
         ? pickInitialTier({ backend: backend.kind, isMobile, hardwareConcurrency: navigator.hardwareConcurrency })
         : qualityOption;
-    this.quality = new QualityController({ initialTier, targetFps: 60 });
+    // Medium is held down to 40 FPS average: ~45–50 FPS there plays better than
+    // dropping to low (field test, Intel Gen-11 in the forest).
+    this.quality = new QualityController({ initialTier, targetFps: 60, holdTier: 'medium', holdFps: 40 });
     this.quality.enabled = qualityOption === 'auto';
 
     this.resizeObserver = new ResizeObserver(() => engine.resize());
