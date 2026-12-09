@@ -41,6 +41,8 @@ export class BrowserRuntime {
   private running = false;
   private frameCount = 0;
   private applyQuality: ((tier: QualityTier) => void) | null = null;
+  /** Automatic change waiting to be applied at the start of the next frame. */
+  private pendingChange: QualityChange | null = null;
   private readonly resizeObserver: ResizeObserver;
 
   private constructor(
@@ -101,6 +103,7 @@ export class BrowserRuntime {
       return;
     }
     this.quality.enabled = false;
+    this.pendingChange = null;
     this.quality.setTier(tier);
     this.applyQuality?.(tier);
     this.events.emit('quality:changed', { tier, change: null });
@@ -128,6 +131,15 @@ export class BrowserRuntime {
   }
 
   private readonly frame = (): void => {
+    // An automatic tier change decided last frame is applied before rendering:
+    // it may resize the canvas, which clears it. Applied after render, the
+    // browser would present the cleared (black) canvas for one frame.
+    if (this.pendingChange) {
+      const change = this.pendingChange;
+      this.pendingChange = null;
+      this.applyQuality?.(change.to);
+      this.events.emit('quality:changed', { tier: change.to, change });
+    }
     const frameMs = this.engine.getDeltaTime();
     const steps = this.core.advance(frameMs / 1000);
     this.scene.render();
@@ -138,8 +150,7 @@ export class BrowserRuntime {
       const change = this.quality.sample(frameMs);
       if (change) {
         console.info(`[reality] quality ${change.from} → ${change.to} (${change.reason}, p90 ${change.p90Ms.toFixed(1)} ms)`);
-        this.applyQuality?.(change.to);
-        this.events.emit('quality:changed', { tier: change.to, change });
+        this.pendingChange = change;
       }
     }
     this.events.emit('frame:rendered', { frameMs, steps });

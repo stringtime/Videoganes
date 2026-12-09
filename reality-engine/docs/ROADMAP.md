@@ -40,6 +40,14 @@ Automatik einmal auf low herunter und blieb dort. Lösung (umgesetzt): **Probe-A
 diese Stufe verdoppelt sich (bis 8×). Die Diagnoseanzeige zeigt den letzten automatischen Wechsel samt Grund und p90.
 Präzisere Alternative für später: GPU-Zeit per WebGPU-Timestamp-Queries.
 
+**Schwarzer Frame beim automatischen Wechsel (behoben):** Auf echter Hardware wurde der Bildschirm beim Wechsel
+medium → low kurz schwarz. Ursache: Der Wechsel wurde im Frame *nach* `scene.render()` angewandt; die neue
+Auflösungsstufe ändert die Canvas-Größe, das leert die Canvas, und der Browser zeigte diesen leeren Frame an
+(nachgewiesen im Container: Canvas-Alpha 0 im Frame nach dem Wechsel). Jetzt wird die Entscheidung vorgemerkt und zu
+Beginn des nächsten Frames vor dem Rendern angewandt – im selben Test kein leerer Frame mehr. Manuelles Umschalten (Q)
+war nicht betroffen, weil es außerhalb des Render-Frames passiert. Das Overlay zeigt die letzten zwei automatischen
+Wechsel mit Zeitpunkt („@37 s“), damit sich Probe-Versuche von echter Überlast unterscheiden lassen.
+
 ## Phase 2 – World Engine  ← aktuell
 
 | Ziel | Status |

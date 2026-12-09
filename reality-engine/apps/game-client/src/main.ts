@@ -56,13 +56,18 @@ async function boot(): Promise<void> {
 
   const overlay = new PerformanceOverlay(document.body);
   overlay.visible = config.showStats;
-  // Last automatic tier change, e.g. "↓ low · langsam 24 ms", for field reports.
+  // Last two automatic tier changes with seconds since start, e.g.
+  // "↓ low · langsam 34 ms @37 s", for field reports (was it a probe or real slowness?).
   const REASON_LABEL = { slow: 'langsam', headroom: 'Reserve', probe: 'Probe' } as const;
+  const startedAt = performance.now();
   let lastAutoChange = '–';
+  let previousAutoChange = '–';
   runtime.events.on('quality:changed', ({ change }) => {
     if (!change) return;
     const arrow = QUALITY_TIERS.indexOf(change.to) > QUALITY_TIERS.indexOf(change.from) ? '↑' : '↓';
-    lastAutoChange = `${arrow} ${change.to} · ${REASON_LABEL[change.reason]} ${change.p90Ms.toFixed(0)} ms`;
+    const seconds = Math.round((performance.now() - startedAt) / 1000);
+    previousAutoChange = lastAutoChange;
+    lastAutoChange = `${arrow} ${change.to} · ${REASON_LABEL[change.reason]} ${change.p90Ms.toFixed(0)} ms @${seconds} s`;
   });
   runtime.events.on('frame:rendered', () => {
     if (!overlay.visible) return;
@@ -72,6 +77,7 @@ async function boot(): Promise<void> {
       GPU: runtime.backend.adapter.length > 28 ? `${runtime.backend.adapter.slice(0, 27)}…` : runtime.backend.adapter,
       Qualität: `${runtime.quality.tier}${runtime.quality.enabled ? ' (auto)' : ''}`,
       'Auto-Wechsel': lastAutoChange,
+      davor: previousAutoChange,
       FPS: runtime.frameStats.fps().toFixed(0),
       'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,
       'Aktive Meshes': String(runtime.scene.getActiveMeshes().length),
