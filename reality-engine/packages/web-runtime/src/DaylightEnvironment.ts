@@ -1,18 +1,20 @@
 import {
   Color3,
   Color4,
+  Constants,
   DirectionalLight,
   DynamicTexture,
+  HDRFiltering,
   HemisphericLight,
   CreateSphere,
-  ReflectionProbe,
-  RenderTargetTexture,
+  RawCubeTexture,
   Scene,
   StandardMaterial,
   Texture,
   Vector3,
   type Mesh,
 } from './babylon.js';
+import { buildSkyCubeFaces, domeRowElevation, skyColorAt, skyGradientStops, type SkyGradientStop } from './skyGradient.js';
 
 export interface DaylightOptions {
   /** Direction the sunlight travels (pointing from the sun to the ground). */
@@ -23,23 +25,30 @@ export interface DaylightOptions {
   horizonColor?: string;
   groundColor?: string;
   fogDensity?: number;
-  /** Resolution of the environment reflection cube map. */
+  /** Edge length of the environment cube map faces (power of two). */
   reflectionSize?: number;
+  environmentIntensity?: number;
 }
+
+/** State of the image-based lighting derived from the sky. */
+export type EnvironmentLightingState = 'pending' | 'prefiltered' | 'disabled';
 
 /**
  * Static daylight setup built only from core, WGSL-capable features
  * (no CDN downloads, no GLSL-only materials):
  * - gradient sky dome
  * - sun (directional light, shadow source) + hemispheric fill light
- * - environment reflections captured once from the sky by a reflection probe
+ * - environment cube generated on the CPU from the same gradient as the sky
+ *   dome, GGX-prefiltered once on the GPU (image-based lighting)
  * - exponential fog matched to the horizon color
  */
 export class DaylightEnvironment {
   readonly sun: DirectionalLight;
   readonly ambient: HemisphericLight;
   readonly sky: Mesh;
-  readonly probe: ReflectionProbe;
+  readonly environmentCube: RawCubeTexture;
+  private lightingState: EnvironmentLightingState = 'pending';
+  private disposed = false;
 
   constructor(
     readonly scene: Scene,
@@ -69,33 +78,70 @@ export class DaylightEnvironment {
     this.ambient.diffuse = Color3.FromHexString(zenith).scale(0.5).add(Color3.FromHexString(horizon).scale(0.5));
     this.ambient.groundColor = Color3.FromHexString(ground);
 
-    this.sky = this.createSkyDome(zenith, horizon, ground);
+    const stops = skyGradientStops({ zenith, horizon, ground });
+    this.sky = this.createSkyDome(stops);
+    scene.environmentIntensity = options.environmentIntensity ?? 1;
 
-    this.probe = new ReflectionProbe('sky-probe', options.reflectionSize ?? 128, scene, true);
-    this.probe.renderList?.push(this.sky);
-    this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
-    scene.environmentTexture = this.probe.cubeTexture;
-    scene.environmentIntensity = 0.9;
+    // Why not a ReflectionProbe: a render-target cube used as environment
+    // texture produced scattered dark pixels on rough PBR surfaces (seen on
+    // WebGPU/Intel and WebGL 2/SwiftShader, with and without prefiltering).
+    // A CPU-generated cube of the same gradient is deterministic, needs no
+    // extra render pass and showed no such artifacts.
+    const size = options.reflectionSize ?? 64;
+    this.environmentCube = new RawCubeTexture(
+      scene,
+      buildSkyCubeFaces(stops, size),
+      size,
+      Constants.TEXTUREFORMAT_RGBA,
+      Constants.TEXTURETYPE_UNSIGNED_BYTE,
+      true,
+      false,
+      Constants.TEXTURE_TRILINEAR_SAMPLINGMODE,
+    );
+    this.environmentCube.name = 'sky-environment';
+    this.environmentCube.gammaSpace = true; // sRGB bytes; the filter outputs linear HDR
+
+    // The environment texture is only assigned once it is prefiltered. Until
+    // then (a few frames) and if prefiltering fails, PBR materials are lit by
+    // the sun and the hemispheric light alone.
+    void this.prefilterEnvironment();
   }
 
-  private createSkyDome(zenith: string, horizon: string, ground: string): Mesh {
+  get environmentLighting(): EnvironmentLightingState {
+    return this.lightingState;
+  }
+
+  private async prefilterEnvironment(): Promise<void> {
+    const texture = this.environmentCube;
+    try {
+      const filtering = new HDRFiltering(this.scene.getEngine(), { quality: 256 });
+      await filtering.prefilter(texture);
+      if (this.disposed) return;
+      this.scene.environmentTexture = texture;
+      this.lightingState = 'prefiltered';
+    } catch (error) {
+      if (this.disposed) return;
+      this.lightingState = 'disabled';
+      console.warn('[reality] environment prefiltering failed, image-based lighting disabled', error);
+    }
+  }
+
+  private createSkyDome(stops: readonly SkyGradientStop[]): Mesh {
     const scene = this.scene;
     const sky = CreateSphere('sky-dome', { diameter: 1000, segments: 24, sideOrientation: 1 }, scene);
     sky.infiniteDistance = true;
     sky.isPickable = false;
     sky.applyFog = false;
 
-    const texture = new DynamicTexture('sky-gradient', { width: 4, height: 256 }, scene, false);
+    const rows = 256;
+    const texture = new DynamicTexture('sky-gradient', { width: 4, height: rows }, scene, false);
     const ctx = texture.getContext();
     // Sphere UV: v = 0 at the bottom pole, v = 1 at the top. Canvas y=0 is the top.
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, zenith);
-    gradient.addColorStop(0.42, horizon);
-    gradient.addColorStop(0.5, horizon);
-    gradient.addColorStop(0.56, ground);
-    gradient.addColorStop(1, ground);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 4, 256);
+    for (let row = 0; row < rows; row++) {
+      const [r, g, b] = skyColorAt(stops, domeRowElevation(row, rows));
+      ctx.fillStyle = `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+      ctx.fillRect(0, row, 4, 1);
+    }
     texture.update(false);
     texture.wrapU = Texture.CLAMP_ADDRESSMODE;
     texture.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -110,7 +156,11 @@ export class DaylightEnvironment {
   }
 
   dispose(): void {
-    this.probe.dispose();
+    this.disposed = true;
+    if (this.scene.environmentTexture === this.environmentCube) {
+      this.scene.environmentTexture = null;
+    }
+    this.environmentCube.dispose();
     this.sky.dispose(false, true);
     this.ambient.dispose();
     this.sun.dispose();

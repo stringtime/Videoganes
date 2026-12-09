@@ -30,6 +30,7 @@ function pick<K extends keyof typeof Facade>(name: K): (typeof Facade)[K] {
 
 export const Engine = pick('Engine');
 export const WebGPUEngine = pick('WebGPUEngine');
+export const Constants = pick('Constants');
 export const Scene = pick('Scene');
 export const TransformNode = pick('TransformNode');
 export const Mesh = pick('Mesh');
@@ -49,13 +50,14 @@ export const PBRMaterial = pick('PBRMaterial');
 export const ImageProcessingConfiguration = pick('ImageProcessingConfiguration');
 export const Texture = pick('Texture');
 export const DynamicTexture = pick('DynamicTexture');
-export const RenderTargetTexture = pick('RenderTargetTexture');
-export const ReflectionProbe = pick('ReflectionProbe');
+export const RawCubeTexture = pick('RawCubeTexture');
+export const HDRFiltering = pick('HDRFiltering');
 export const DefaultRenderingPipeline = pick('DefaultRenderingPipeline');
 
 // Value + type pairs: re-declare the types so `type X` imports keep working.
 export type Engine = Facade.Engine;
 export type WebGPUEngine = Facade.WebGPUEngine;
+export type Constants = Facade.Constants;
 export type Scene = Facade.Scene;
 export type TransformNode = Facade.TransformNode;
 export type Mesh = Facade.Mesh;
@@ -71,6 +73,6 @@ export type PBRMaterial = Facade.PBRMaterial;
 export type ImageProcessingConfiguration = Facade.ImageProcessingConfiguration;
 export type Texture = Facade.Texture;
 export type DynamicTexture = Facade.DynamicTexture;
-export type RenderTargetTexture = Facade.RenderTargetTexture;
-export type ReflectionProbe = Facade.ReflectionProbe;
+export type RawCubeTexture = Facade.RawCubeTexture;
+export type HDRFiltering = Facade.HDRFiltering;
 export type DefaultRenderingPipeline = Facade.DefaultRenderingPipeline;

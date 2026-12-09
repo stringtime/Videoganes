@@ -14,6 +14,7 @@
 // Engines
 export { Engine } from '@babylonjs/core/Engines/engine.js';
 export { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine.js';
+export { Constants } from '@babylonjs/core/Engines/constants.js';
 export type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 
 // Scene graph
@@ -54,10 +55,12 @@ export { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
 export { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
-export { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
 
-// Environment
-export { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js';
+// Environment (CPU-generated cube map, GGX-prefiltered once on the GPU)
+export { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';
+import '@babylonjs/core/Engines/Extensions/engine.rawTexture.js';
+import '@babylonjs/core/Engines/WebGPU/Extensions/engine.rawTexture.js';
+export { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering.js';
 
 // Post-processing
 export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';

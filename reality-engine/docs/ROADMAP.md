@@ -8,26 +8,39 @@ Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser get
 |---|---|
 | pnpm-Monorepo, TypeScript strict, Vite, Vitest, Playwright | ✅ |
 | Engine-Kern: ECS, Fixed-Step-Loop, Events, Seeds, Diagnose | ✅ |
-| Babylon.js-Runtime mit WebGPU → WebGL-2-Fallback | ✅ (WebGL 2 im Browser getestet; WebGPU-Pfad implementiert, auf echter GPU noch zu testen) |
-| Adaptive Qualitätsstufen | ✅ |
+| Babylon.js-Runtime mit WebGPU → WebGL-2-Fallback | ✅ (WebGL 2 im Container getestet; WebGPU auf echter Hardware bestätigt: Intel Gen-11, Chrome) |
+| Adaptive Qualitätsstufen | ✅ (Herabstufen; Heraufstufen siehe Einschränkung unten) |
 | Erste interaktive 3D-Szene: Spielfigur, Third-Person-Kamera, PBR, Schatten | ✅ |
 | Build- und Testsystem (`pnpm check`, `pnpm test:e2e`) | ✅ |
 | Touch-Steuerung (virtueller Stick, Sprung-Taste) | ✅ (emuliert getestet) |
-| Bundle-Größe: gezielte Babylon-Imports | ✅ 466 KB statt 1.622 KB gzip initial |
+| Bundle-Größe: gezielte Babylon-Imports | ✅ 478 KB statt 1.622 KB gzip initial |
 | Build-Variante `cdn` (Babylon per SRI-gepinntem CDN-Script) | ✅ |
+| Umgebungsbeleuchtung ohne Pixelartefakte (CPU-Himmels-Cubemap, einmalig vorgefiltert) | ✅ (WebGL 2 verifiziert, WebGPU erneut zu prüfen) |
 
-**Offen vor Abschluss von Phase 1:** WebGPU-Pfad auf echter Hardware (Chrome/Edge) prüfen; Firefox- und Safari-Test;
-Touch auf echtem Gerät; dunkle Einzelpixel auf Stufe high/ultra auf echter GPU prüfen (siehe unten).
+**Offen vor Abschluss von Phase 1:** Fix der dunklen Einzelpixel auf echter GPU (WebGPU) gegenprüfen; Firefox- und
+Safari-Test; Touch auf echtem Gerät.
 
-**Untersuchung dunkle Einzelpixel (high/ultra):** Im Container auf high sichtbar, auf low/medium nicht. Ausgeschlossen:
-Schatten (auch ohne Schatten vorhanden), Shadow-Bias, MSAA, Bloom, Mesh-Normalen. Medium kaschiert sie per FXAA.
-Verdacht: Artefakt des Software-Rasterizers (SwiftShader). Muss auf echter GPU geprüft werden.
+**Ergebnis echte Hardware (WebGPU, Intel Gen-11 iGPU, Chrome):** Stufe medium (automatisch gewählt) 60 FPS,
+16,7 / 18,2 ms (⌀ / p95). Stufe high 55 FPS, p95 33,5 ms – für diese iGPU zu schwer, medium ist die richtige Wahl.
+
+**Dunkle Einzelpixel – Ursache und Fix:** Die frühere Vermutung „SwiftShader-Artefakt“ war falsch: Die Pixel traten auch
+auf echter GPU unter WebGPU auf. Eingegrenzt per Bisektion und Babylon-PBR-Debugmodi: Schatten, Bias, MSAA, Bloom,
+HDR/Tonemapping, Normalen und Mipmaps sind unschuldig; der Fehler steckt bereits im Sample der Umgebungs-Radiance
+(Debugmodus 41). Er tritt nur mit der `ReflectionProbe`-Render-Target-Cubemap als `environmentTexture` auf – auch nach
+GGX-Vorfilterung, die Texel selbst sind sauber (kein NaN/Inf). Mit einer auf der CPU erzeugten Cubemap gleichen Inhalts
+verschwinden sie. Lösung: `DaylightEnvironment` erzeugt die Himmels-Cubemap deterministisch auf der CPU aus demselben
+Farbverlauf wie die Himmelskuppel (`skyGradient.ts`) und filtert sie einmalig per `HDRFiltering` vor; bis dahin bzw.
+bei Fehlschlag bleibt das Umgebungslicht aus. Nebeneffekt: Reflexionen zeigen jetzt korrekt Himmel oben, Boden unten.
+
+**Bekannte Einschränkung adaptive Qualität:** Gemessen wird die Zeit zwischen Frames, die an VSync gebunden ist. Auf
+60-Hz-Displays liegt sie bei ≥ 16,7 ms, das Heraufstufen-Kriterium (p90 < 0,6 × Budget) wird daher nie erreicht –
+der Controller stuft nur herunter. Abhilfe in Phase 2: GPU-Zeit per WebGPU-Timestamp-Queries bzw. `EXT_disjoint_timer_query`.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
 1. **Phase 2 – World Engine:** Heightmap-Terrain aus Seed (ersetzt die flache Ebene, `groundHeight` ist bereits Schnittstelle),
    Biome, Vegetation per Instancing, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
-2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Reflexionen.
+2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.
 5. **Phase 4 – Multiplayer:** Colyseus-Server, 2 Spieler in derselben Welt, Prediction/Interpolation, Reconnect.

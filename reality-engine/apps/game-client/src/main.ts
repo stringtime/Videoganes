@@ -17,6 +17,7 @@ export interface RealityDebugApi {
     entities: number;
     player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
     cameraYaw: number;
+    environmentLighting: string;
   } | null;
 }
 
@@ -88,6 +89,7 @@ async function boot(): Promise<void> {
       entities: runtime.core.world.entityCount,
       player: { ...t.position, yaw: t.yaw, grounded: world.playerBody().grounded },
       cameraYaw: world.camera.yaw,
+      environmentLighting: world.environment.environmentLighting,
     };
   };
 

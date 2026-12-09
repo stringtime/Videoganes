@@ -101,7 +101,7 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 | Feature | Umsetzung | Status |
 |---|---|---|
 | PBR | `PBRMaterial` (Albedo, Roughness, Metallic) | ✅ |
-| Umgebungslicht/Reflexionen | Gradient-Himmelskuppel, einmalig per `ReflectionProbe` in eine Cubemap gerendert | ✅ |
+| Umgebungslicht/Reflexionen | Gradient-Himmelskuppel; dieselbe Verlaufsfunktion (`skyGradient.ts`) erzeugt auf der CPU eine 64²-Cubemap, die einmalig per `HDRFiltering` (GGX) vorgefiltert wird. Keine `ReflectionProbe` – deren Render-Target-Cubemap verursachte dunkle Einzelpixel auf rauen PBR-Flächen (siehe ROADMAP) | ✅ |
 | Schatten | `CascadedShadowGenerator`, PCF, Kaskaden/Auflösung je Qualitätsstufe | ✅ |
 | HDR, Tonemapping, Bloom | `DefaultRenderingPipeline` (HDR, ACES, Bloom ab „high“) | ✅ |
 | Antialiasing | MSAA 4× (high/ultra) bzw. FXAA (low/medium) | ✅ |

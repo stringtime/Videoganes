@@ -25,6 +25,7 @@ type Snapshot = {
   entities: number;
   player: { x: number; y: number; z: number; yaw: number; grounded: boolean };
   cameraYaw: number;
+  environmentLighting: string;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -72,6 +73,9 @@ test.describe('Milestone 1 – test world', () => {
 
     await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
     await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');
+    // Sky cube is GGX-prefiltered once before it becomes the environment texture.
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.environmentLighting !== 'pending');
+    expect((await snapshot(page)).environmentLighting).toBe('prefiltered');
 
     const canvas = page.locator('#render-canvas');
     const box = await canvas.boundingBox();
