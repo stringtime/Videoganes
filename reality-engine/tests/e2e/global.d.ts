@@ -21,6 +21,8 @@ declare global {
         trees: number;
         treeTiles: number;
         treeShadowTiles: number;
+        frontToBack: boolean;
+        gpuTimer: boolean;
       } | null;
     };
   }

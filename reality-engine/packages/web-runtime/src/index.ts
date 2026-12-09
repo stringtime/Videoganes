@@ -24,6 +24,8 @@ export {
   type EnvironmentLightingState,
 } from './DaylightEnvironment.js';
 export { RenderQuality } from './RenderQuality.js';
+export { RenderOrder, compareDrawOrder, type DrawItem } from './RenderOrder.js';
+export { GpuTimer } from './GpuTimer.js';
 export { PerformanceOverlay } from './PerformanceOverlay.js';
 export { BrowserRuntime, type BrowserRuntimeOptions, type RuntimeEvents } from './BrowserRuntime.js';
 export { TouchControls, type TouchControlsOptions } from './TouchControls.js';

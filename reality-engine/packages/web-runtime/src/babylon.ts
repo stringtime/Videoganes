@@ -25,6 +25,10 @@ export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 // Thin instances: one draw call for thousands of copies (trees, rocks, …).
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
+export type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
+// GPU frame time: WebGPU timestamp queries and WebGL timer queries.
+import '@babylonjs/core/Engines/WebGPU/Extensions/engine.query.js';
+import '@babylonjs/core/Engines/Extensions/engine.query.js';
 export type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 // Registers Mesh.prototype.createInstance.
 import '@babylonjs/core/Meshes/instancedMesh.js';

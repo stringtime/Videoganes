@@ -13,6 +13,7 @@ import type * as Facade from './babylon.js';
 export type {
   AbstractEngine,
   AbstractMesh,
+  SubMesh,
   InstancedMesh,
   Camera,
 } from './babylon.js';

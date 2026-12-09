@@ -34,6 +34,11 @@ export interface QualityControllerOptions {
   /** Windows to wait after any change before deciding again. Default 2. */
   cooldownWindows?: number;
   /**
+   * Windows ignored right after start: shader compilation and asset uploads
+   * make the first seconds slow on any tier. Default 3 (≈ 4.5 s at 60 FPS).
+   */
+  warmupWindows?: number;
+  /**
    * Probe the next tier after this many consecutive stable windows
    * (p90 ≤ budget · probeFactor). Default 20 (≈ 30 s at 60 FPS). 0 disables probing.
    */
@@ -84,6 +89,7 @@ export class QualityController {
     this.upgradeFactor = options.upgradeFactor ?? 0.6;
     this.upgradeWindows = options.upgradeWindows ?? 3;
     this.cooldownWindows = options.cooldownWindows ?? 2;
+    this.cooldown = options.warmupWindows ?? 3;
     this.probeWindows = options.probeWindows ?? 20;
     this.probeFactor = options.probeFactor ?? 1.1;
     this.maxProbeBackoff = options.maxProbeBackoff ?? 8;

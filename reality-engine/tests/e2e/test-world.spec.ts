@@ -30,6 +30,8 @@ type Snapshot = {
   trees: number;
   treeTiles: number;
   treeShadowTiles: number;
+  frontToBack: boolean;
+  gpuTimer: boolean;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -83,6 +85,12 @@ test.describe('Milestone 1 – test world', () => {
     expect(forest.treeTiles).toBeGreaterThan(20);
     expect(forest.treeShadowTiles).toBeGreaterThan(0);
     expect(forest.treeShadowTiles).toBeLessThan(forest.treeTiles / 2);
+    // Opaque draw order: front-to-back by default, O toggles it (diagnostic A/B).
+    expect(forest.frontToBack).toBe(true);
+    await page.keyboard.press('KeyO');
+    expect((await snapshot(page)).frontToBack).toBe(false);
+    await page.keyboard.press('KeyO');
+    expect((await snapshot(page)).frontToBack).toBe(true);
     // Sky cube is GGX-prefiltered once before it becomes the environment texture.
     await page.waitForFunction(() => window.__REALITY__?.snapshot()?.environmentLighting !== 'pending');
     expect((await snapshot(page)).environmentLighting).toBe('prefiltered');

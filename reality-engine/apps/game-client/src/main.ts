@@ -1,5 +1,5 @@
 import { QUALITY_TIERS } from '@reality/engine-core';
-import { BrowserRuntime, PerformanceOverlay } from '@reality/web-runtime';
+import { BrowserRuntime, GpuTimer, PerformanceOverlay } from '@reality/web-runtime';
 import { readClientConfig } from './config.js';
 import { createTestWorld, type TestWorld } from './scene/TestWorld.js';
 
@@ -22,6 +22,8 @@ export interface RealityDebugApi {
     trees: number;
     treeTiles: number;
     treeShadowTiles: number;
+    frontToBack: boolean;
+    gpuTimer: boolean;
   } | null;
 }
 
@@ -55,6 +57,8 @@ async function boot(): Promise<void> {
   if (config.quality !== 'auto') runtime.setQuality(config.quality);
 
   const overlay = new PerformanceOverlay(document.body);
+  // Real GPU time per frame (not rounded up to the refresh like the frame delta).
+  const gpuTimer = GpuTimer.attach(runtime.engine);
   overlay.visible = config.showStats;
   // Last two automatic tier changes with seconds since start, e.g.
   // "↓ low · langsam 34 ms @37 s", for field reports (was it a probe or real slowness?).
@@ -79,6 +83,8 @@ async function boot(): Promise<void> {
       'Auto-Wechsel': lastAutoChange,
       davor: previousAutoChange,
       FPS: runtime.frameStats.fps().toFixed(0),
+      'GPU-Zeit': gpuTimer.supported ? (gpuTimer.averageMs?.toFixed(1) ?? '…') + ' ms' : 'n. v.',
+      'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
       'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,
       'Aktive Meshes': String(runtime.scene.getActiveMeshes().length),
       'Sim-Tick': String(runtime.core.clock.tick),
@@ -90,6 +96,9 @@ async function boot(): Promise<void> {
     if (event.code === 'F3') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
+    } else if (event.code === 'KeyO' && !event.repeat) {
+      // Diagnostic A/B switch for the opaque draw order (compare GPU-Zeit).
+      world.renderOrder.frontToBack = !world.renderOrder.frontToBack;
     } else if (event.code === 'KeyQ' && !event.repeat) {
       const index = QUALITY_TIERS.indexOf(runtime.quality.tier);
       runtime.setQuality(QUALITY_TIERS[(index + 1) % QUALITY_TIERS.length]!);
@@ -113,6 +122,8 @@ async function boot(): Promise<void> {
       trees: world.forest.count,
       treeTiles: world.forest.tileCount,
       treeShadowTiles: world.forest.shadowTileCount,
+      frontToBack: world.renderOrder.frontToBack,
+      gpuTimer: gpuTimer.supported,
     };
   };
 

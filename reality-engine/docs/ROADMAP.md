@@ -76,6 +76,18 @@ von Stamm und Krone (Vertex-Farben) + Schatten nur im Nahbereich sinkt die Index
 von 723 k auf 111 k (−85 %); im Software-Renderer des Containers sinken die Wald-Mehrkosten pro Frame etwa um die Hälfte.
 Messung auf echter GPU steht aus.
 
+**Feldtest danach (WebGPU, Intel Gen-11):** Automatik startete auf high, ging nach 4 s auf medium (51 ms, noch in der
+Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 / 35,6 ms – medium liegt dort knapp
+über dem 60-FPS-Budget; mit VSync wird jeder Frame über 16,7 ms auf 33 ms gestreckt. Darauf:
+- **Aufwärmphase:** die ersten 3 Messfenster nach dem Start zählen nicht (Shader-Kompilierung, Uploads).
+- **Zeichenreihenfolge vorne → hinten** für undurchsichtige Objekte, Gelände und Himmel zuletzt (`RenderOrder`).
+  Babylon sortiert standardmäßig nach Material, das Gelände wurde zuerst schattiert und dann von jedem Baum überdeckt.
+  Babylon berechnet `_distanceToCamera` nur für transparente Objekte – die Distanz wird deshalb selbst berechnet.
+  Container (Software-Rendering) an derselben Waldposition: 299 → 236 ms/Frame (−21 %), an (−40, −5): 274 → 238 ms.
+  Taste O schaltet zum Vergleich auf die Material-Reihenfolge zurück.
+- **GPU-Zeit im Overlay** über WebGPU-Timestamp-Queries (WebGL: Timer-Query, falls vorhanden; im Container nicht).
+  Anders als die Bildzeit ist sie nicht auf den VSync-Takt gerundet. Messung auf echter GPU steht aus.
+
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
 1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing; offen: Biome/Bodenbewuchs, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.

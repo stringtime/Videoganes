@@ -34,6 +34,7 @@ import {
   DaylightEnvironment,
   KeyboardInput,
   RenderNodeC,
+  RenderOrder,
   RenderQuality,
   ThirdPersonCamera,
   TouchControls,
@@ -71,6 +72,7 @@ export interface TestWorld {
   environment: DaylightEnvironment;
   terrain: HeightField;
   forest: Forest;
+  renderOrder: RenderOrder;
   renderQuality: RenderQuality;
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
@@ -102,6 +104,11 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   // --- Ground: render mesh built from the same height field ---------------
   const meshData = buildTerrainMeshData(terrain, terrainTint);
   const ground = new Mesh('terrain', scene);
+  // Front-to-back opaque order; terrain and sky last (they hide the least).
+  const renderOrder = new RenderOrder(scene);
+  renderOrder.setLayer(ground, 1);
+  renderOrder.setLayer(environment.sky, 2);
+  renderOrder.frontToBack = true;
   const vertexData = new VertexData();
   vertexData.positions = meshData.positions;
   vertexData.normals = meshData.normals;
@@ -275,6 +282,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     environment,
     terrain,
     forest,
+    renderOrder,
     renderQuality,
     staticColliders,
     playerTransform: () => world.require(player, TransformC),
