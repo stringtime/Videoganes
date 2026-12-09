@@ -49,17 +49,21 @@ Präzisere Alternative für später: GPU-Zeit per WebGPU-Timestamp-Queries.
 | Spielfigur läuft auf dem Gelände (`groundHeight`), Boden-Snap bergab, Sprung am Hang | ✅ |
 | Kamera bleibt über dem Gelände (Neigung wird begrenzt, Nutzerneigung wird gemerkt) | ✅ |
 | Objekte (Säulen, Tor, Kisten) stehen auf dem Gelände; Spielbereich ±100 m | ✅ |
-| Biome, Vegetation per Instancing | offen |
+| Paket `@reality/world-engine`: Baumplanung aus Seed (Waldflecken, Baumgrenze, Hangneigung, Ausschlusszonen) | ✅ |
+| Wald: ~1 650 Bäume (Nadel/Laub) als Thin Instances – 4 Draw Calls, Schattenwurf, Stamm-Kollision im Spielbereich | ✅ |
+| Biome, Gras/Bodenbewuchs | offen |
 | Dorf aus prozeduralen Gebäuden | offen |
 | Chunk-Streaming und LOD für das Gelände | offen |
 
 **Bekannte Grenzen:** keine Steigungsbegrenzung (die Figur läuft jede Steigung hinauf); das Gelände ist ein einziges
 Mesh (58 000 Vertices) ohne LOD und wird immer ganz gezeichnet; auf Stufe low (ohne Schatten) ist das Relief schwächer
 lesbar – Vertex-Tönung an Hängen und in der Höhe hilft nur teilweise.
+Bäume: kein LOD und kein Culling je Baum (jede Baumart wird als Ganzes gezeichnet); die Kamera kann durch Kronen
+fahren; Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
-1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed; offen: Biome, Vegetation per Instancing, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
+1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing; offen: Biome/Bodenbewuchs, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
 2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.

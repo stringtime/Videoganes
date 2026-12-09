@@ -18,6 +18,7 @@ declare global {
         cameraYaw: number;
         environmentLighting: string;
         groundHeight: number;
+        trees: number;
       } | null;
     };
   }

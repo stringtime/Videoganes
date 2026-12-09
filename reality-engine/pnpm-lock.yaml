@@ -38,6 +38,9 @@ importers:
       '@reality/web-runtime':
         specifier: workspace:*
         version: link:../../packages/web-runtime
+      '@reality/world-engine':
+        specifier: workspace:*
+        version: link:../../packages/world-engine
     devDependencies:
       vite:
         specifier: ^8.4.1
@@ -66,6 +69,15 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+
+  packages/world-engine:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../terrain-engine
 
 packages:
 

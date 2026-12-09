@@ -84,6 +84,15 @@ export class HeightField {
     return min;
   }
 
+  /** Upward unit normal at world (x, z), from central differences of the surface (step = spacing). */
+  normalAt(x: number, z: number): [number, number, number] {
+    const e = this.spacing;
+    const dhdx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
+    const dhdz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
+    const len = Math.sqrt(dhdx * dhdx + 1 + dhdz * dhdz);
+    return [-dhdx / len, 1 / len, -dhdz / len];
+  }
+
   /** Upward unit normal of the smooth surface at a sample (central differences). */
   normalAtSample(row: number, column: number): [number, number, number] {
     const dhdx = (this.sample(row, column + 1) - this.sample(row, column - 1)) / (2 * this.spacing);

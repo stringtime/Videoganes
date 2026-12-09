@@ -19,6 +19,7 @@ export interface RealityDebugApi {
     cameraYaw: number;
     environmentLighting: string;
     groundHeight: number;
+    trees: number;
   } | null;
 }
 
@@ -101,6 +102,7 @@ async function boot(): Promise<void> {
       cameraYaw: world.camera.yaw,
       environmentLighting: world.environment.environmentLighting,
       groundHeight: world.terrain.heightAt(t.position.x, t.position.z),
+      trees: world.trees,
     };
   };
 

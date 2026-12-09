@@ -16,7 +16,8 @@
     "@reality/engine-core": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
     "@reality/terrain-engine": "workspace:*",
-    "@reality/web-runtime": "workspace:*"
+    "@reality/web-runtime": "workspace:*",
+    "@reality/world-engine": "workspace:*"
   },
   "devDependencies": {
     "vite": "^8.4.1"

@@ -27,6 +27,7 @@ type Snapshot = {
   cameraYaw: number;
   environmentLighting: string;
   groundHeight: number;
+  trees: number;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -69,8 +70,9 @@ test.describe('Milestone 1 – test world', () => {
     const first = await snapshot(page);
     expect(first.backend).toBe('webgl2');
     expect(first.tier).toBe('medium');
-    // 1 player + 10 pillars + 2 gate posts + 12 spheres + crates
-    expect(first.entities).toBeGreaterThan(30);
+    // 1 player + 10 pillars + 2 gate posts + 12 spheres + crates + tree trunks in the playable area
+    expect(first.entities).toBeGreaterThan(200);
+    expect(first.trees).toBeGreaterThan(300);
 
     await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
     await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');

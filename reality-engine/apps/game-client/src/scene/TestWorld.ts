@@ -9,6 +9,7 @@ import {
   VertexData,
 } from '@reality/web-runtime/babylon';
 import { DEFAULT_TERRAIN, buildTerrainMeshData, generateTerrain, type HeightField } from '@reality/terrain-engine';
+import { planTrees } from '@reality/world-engine';
 import {
   PreviousTransformC,
   Random,
@@ -40,6 +41,7 @@ import {
   type BrowserRuntime,
 } from '@reality/web-runtime';
 import { createGroundMaterial, pbr } from './materials.js';
+import { TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT, createForest } from './trees.js';
 import {
   TOUCH_STICK_X,
   TOUCH_STICK_Y,
@@ -68,6 +70,8 @@ export interface TestWorld {
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
   terrain: HeightField;
+  /** Number of trees planted. */
+  trees: number;
   renderQuality: RenderQuality;
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
@@ -168,6 +172,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   renderQuality.addShadowCaster(crateSource);
   const crateRng = rng.fork('crates');
   let placed = 0;
+  const crates: { x: number; z: number }[] = [];
   for (let attempt = 0; attempt < 400 && placed < 40; attempt++) {
     const x = crateRng.range(-CRATE_AREA, CRATE_AREA);
     const z = crateRng.range(-CRATE_AREA, CRATE_AREA);
@@ -180,7 +185,27 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     const e = world.createEntity();
     world.add(e, StaticBoxC, { min: vec3(x - 0.6, base, z - 0.6), max: vec3(x + 0.6, base + 1.2, z + 0.6) });
     staticColliders++;
+    crates.push({ x, z });
     placed++;
+  }
+
+  // Forest: planned from the seed on the terrain, drawn with thin instances.
+  // A corridor north of the gate stays free (future road to the village).
+  const northRoad = (x: number, z: number): boolean => Math.abs(x) < 8 && z > 0;
+  const nearCrate = (x: number, z: number): boolean => crates.some((c) => Math.abs(c.x - x) < 2.5 && Math.abs(c.z - z) < 2.5);
+  const trees = planTrees(terrain, { seed, exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) });
+  const forest = createForest(scene, trees);
+  for (const mesh of forest.meshes) renderQuality.addShadowCaster(mesh);
+  for (const t of trees) {
+    // Trunk colliders only where the player can go.
+    if (Math.abs(t.x) > WORLD_HALF_SIZE + 2 || Math.abs(t.z) > WORLD_HALF_SIZE + 2) continue;
+    const h = TRUNK_COLLIDER_HALF * t.scale;
+    const e = world.createEntity();
+    world.add(e, StaticBoxC, {
+      min: vec3(t.x - h, t.y - 0.2, t.z - h),
+      max: vec3(t.x + h, t.y + TRUNK_COLLIDER_HEIGHT * t.scale, t.z + h),
+    });
+    staticColliders++;
   }
 
   // PBR showcase: roughness (left→right) × metallic (front/back row).
@@ -247,6 +272,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     camera,
     environment,
     terrain,
+    trees: forest.count,
     renderQuality,
     staticColliders,
     playerTransform: () => world.require(player, TransformC),

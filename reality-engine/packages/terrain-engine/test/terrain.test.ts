@@ -43,6 +43,10 @@ describe('HeightField', () => {
     expect(nx).toBeLessThan(0);
     expect(nz).toBeCloseTo(0, 6);
     expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 6);
+    const [ax, ay, az] = field.normalAt(0.3, -1.7);
+    expect(ax).toBeCloseTo(nx, 6);
+    expect(ay).toBeCloseTo(ny, 6);
+    expect(az).toBeCloseTo(0, 6);
   });
 });
 

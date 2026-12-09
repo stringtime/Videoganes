@@ -49,6 +49,7 @@ reality-engine/
 ├── packages/engine-core/      ECS, Loop, Events, Seeds, Diagnose, Qualitätslogik (renderer-frei)
 ├── packages/shared-game-logic/ Deterministische Spielregeln für Client und Server
 ├── packages/terrain-engine/   Gelände aus Seed (Rauschen, Höhenfeld, Mesh-Daten) für Client und Server
+├── packages/world-engine/     Weltplanung aus Seed (Baumstandorte) für Client und Server
 ├── packages/web-runtime/      Babylon.js: WebGPU/WebGL 2, Rendering, Kamera, Input, Qualität
 ├── tests/e2e/                 Playwright-Browsertests
 └── docs/                      ARCHITECTURE.md, ROADMAP.md

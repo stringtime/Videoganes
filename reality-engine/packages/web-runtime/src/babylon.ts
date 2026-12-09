@@ -22,6 +22,8 @@ export { Scene } from '@babylonjs/core/scene.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
+// Thin instances: one draw call for thousands of copies (trees, rocks, …).
+import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 export type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh.js';
 // Registers Mesh.prototype.createInstance.
@@ -30,10 +32,12 @@ import '@babylonjs/core/Meshes/instancedMesh.js';
 // Mesh builders
 export { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 export { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
+export { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js';
+export { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js';
 export { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';
 
 // Math
-export { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+export { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 
 // Cameras

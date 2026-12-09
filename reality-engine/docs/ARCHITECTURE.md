@@ -21,6 +21,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
    ├── @reality/shared-game-logic  Spielregeln (Charakterbewegung, Kollision) – Client UND Server
+   ├── @reality/world-engine       Weltplanung aus Seed: Vegetation (später Biome, Dorf) – Client UND Server
    ├── @reality/terrain-engine     Gelände aus Seed: Rauschen, Höhenfeld, Mesh-Daten – Client UND Server
    │        │
    └────────┴── @reality/engine-core  ECS, Fixed-Step-Loop, Events, Mathe, Seeds, Diagnose, Qualitätslogik
@@ -36,7 +37,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
-| `packages/world-engine` | geplant (Phase 2) | Biome, Vegetation, Dorf, Streaming | engine-core, terrain-engine |
+| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen); geplant: Biome, Dorf, Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
 | `packages/character-engine`, `animation` | geplant (Phase 3) | Character DNA, Animation | – |
 | `packages/npc-intelligence` | geplant | Behavior Trees, Utility AI, Tagesabläufe | engine-core |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |
