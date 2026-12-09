@@ -1,40 +1,59 @@
-import { CreateCylinder, CreateIcoSphere, Matrix, type Mesh, type Scene } from '@reality/web-runtime/babylon';
-import type { TreeInstance, TreeKind } from '@reality/world-engine';
+import {
+  Color3,
+  CreateCylinder,
+  CreateIcoSphere,
+  Matrix,
+  Mesh,
+  VertexData,
+  type Scene,
+} from '@reality/web-runtime/babylon';
+import type { RenderQuality } from '@reality/web-runtime';
+import { distanceToTile, groupIntoTiles, type TreeInstance, type TreeKind } from '@reality/world-engine';
 import { pbr } from './materials.js';
 
 /** Height of the trunk collider at scale 1 (m). */
 export const TRUNK_COLLIDER_HEIGHT = 3;
 /** Half extent of the trunk collider at scale 1 (m). */
 export const TRUNK_COLLIDER_HALF = 0.25;
+/** Edge length of a forest tile (m): the unit of frustum culling and shadow selection. */
+export const FOREST_TILE_SIZE = 48;
+/** Tallest tree at scale 1.3 is ~9.5 m; its shadow can reach into the shadow range from that far. */
+const SHADOW_MARGIN = 12;
+
+/** One tree part baked to its height and painted with a vertex color (linear space). */
+function part(mesh: Mesh, lift: number, color: string): VertexData {
+  mesh.bakeTransformIntoVertices(Matrix.Translation(0, lift, 0));
+  const data = VertexData.ExtractFromMesh(mesh);
+  mesh.dispose();
+  const c = Color3.FromHexString(color).toLinearSpace();
+  const count = (data.positions?.length ?? 0) / 3;
+  const colors = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b, 1], i * 4);
+  data.colors = colors;
+  return data;
+}
 
 /**
- * Low-poly procedural tree parts with their base at y = 0. Each part is one
- * mesh drawn with thin instances, so the whole forest costs four draw calls
- * (plus shadow passes).
+ * Low-poly procedural tree with its base at y = 0: trunk and crown merged
+ * into one vertex-colored geometry, so a tile costs one draw call per tree kind.
  */
-function createParts(scene: Scene, kind: TreeKind): Mesh[] {
-  const lift = (mesh: Mesh, y: number): Mesh => {
-    mesh.bakeTransformIntoVertices(Matrix.Translation(0, y, 0));
-    return mesh;
-  };
+function treeGeometry(scene: Scene, kind: TreeKind): VertexData {
   if (kind === 'conifer') {
-    const trunk = lift(CreateCylinder('conifer-trunk', { height: 1.6, diameter: 0.36, tessellation: 6 }, scene), 0.8);
-    trunk.material = pbr(scene, 'conifer-bark', '#5a4030', 0.9);
-    const crown = lift(
-      CreateCylinder('conifer-crown', { height: 6, diameterTop: 0, diameterBottom: 3.2, tessellation: 7 }, scene),
-      1.2 + 3,
+    const geometry = part(CreateCylinder('conifer-trunk', { height: 1.6, diameter: 0.36, tessellation: 6 }, scene), 0.8, '#5a4030');
+    geometry.merge(
+      part(CreateCylinder('conifer-crown', { height: 6, diameterTop: 0, diameterBottom: 3.2, tessellation: 7 }, scene), 4.2, '#2f5a34'),
     );
-    crown.material = pbr(scene, 'conifer-needles', '#2f5a34', 0.85);
-    return [trunk, crown];
+    return geometry;
   }
-  const trunk = lift(
+  const geometry = part(
     CreateCylinder('broadleaf-trunk', { height: 2.8, diameterTop: 0.3, diameterBottom: 0.45, tessellation: 6 }, scene),
     1.4,
+    '#6b5038',
   );
-  trunk.material = pbr(scene, 'broadleaf-bark', '#6b5038', 0.9);
-  const crown = lift(CreateIcoSphere('broadleaf-crown', { radius: 2.3, radiusY: 1.9, subdivisions: 1, flat: true }, scene), 4.3);
-  crown.material = pbr(scene, 'broadleaf-leaves', '#4f7a2e', 0.8);
-  return [trunk, crown];
+  geometry.merge(
+    part(CreateIcoSphere('broadleaf-crown', { radius: 2.3, radiusY: 1.9, subdivisions: 1, flat: true }, scene), 4.3, '#4f7a2e'),
+  );
+  return geometry;
 }
 
 /**
@@ -51,23 +70,80 @@ export function treeMatrices(trees: readonly TreeInstance[]): Float32Array {
   return buffer;
 }
 
-export interface Forest {
+interface ForestTile {
+  minX: number;
+  minZ: number;
+  size: number;
   meshes: Mesh[];
-  count: number;
 }
 
-export function createForest(scene: Scene, trees: readonly TreeInstance[]): Forest {
-  const meshes: Mesh[] = [];
-  for (const kind of ['conifer', 'broadleaf'] as const) {
-    const matrices = treeMatrices(trees.filter((t) => t.kind === kind));
-    for (const part of createParts(scene, kind)) {
-      part.isPickable = false;
-      part.receiveShadows = true;
-      part.thinInstanceSetBuffer('matrix', matrices, 16, true);
-      part.thinInstanceRefreshBoundingInfo(false);
-      part.freezeWorldMatrix();
-      meshes.push(part);
+/**
+ * Instanced forest split into tiles. Each tile holds one thin-instanced mesh
+ * per tree kind (own small geometry: thin-instance buffers live on the
+ * geometry), so the camera frustum and far plane cull whole tiles. Only tiles
+ * near the camera cast shadows – the shadow range ends at 60–120 m anyway.
+ */
+export class Forest {
+  readonly meshes: Mesh[] = [];
+  private readonly tiles: ForestTile[] = [];
+  private shadowTiles = 0;
+  /** Number of trees. */
+  readonly count: number;
+
+  constructor(
+    scene: Scene,
+    trees: readonly TreeInstance[],
+    private readonly renderQuality: RenderQuality,
+  ) {
+    this.count = trees.length;
+    const material = pbr(scene, 'tree', '#ffffff', 0.88);
+    const geometry = { conifer: treeGeometry(scene, 'conifer'), broadleaf: treeGeometry(scene, 'broadleaf') };
+    for (const tile of groupIntoTiles(trees, FOREST_TILE_SIZE)) {
+      const meshes: Mesh[] = [];
+      for (const kind of ['conifer', 'broadleaf'] as const) {
+        const kindTrees = tile.items.filter((t) => t.kind === kind);
+        if (kindTrees.length === 0) continue;
+        const mesh = new Mesh(`trees-${kind}-${tile.column}:${tile.row}`, scene);
+        geometry[kind].applyToMesh(mesh);
+        mesh.material = material;
+        mesh.isPickable = false;
+        mesh.receiveShadows = true;
+        mesh.thinInstanceSetBuffer('matrix', treeMatrices(kindTrees), 16, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+        mesh.freezeWorldMatrix();
+        meshes.push(mesh);
+        this.meshes.push(mesh);
+      }
+      this.tiles.push({ minX: tile.minX, minZ: tile.minZ, size: tile.size, meshes });
     }
   }
-  return { meshes, count: trees.length };
+
+  get tileCount(): number {
+    return this.tiles.length;
+  }
+
+  /** Tiles currently casting shadows. */
+  get shadowTileCount(): number {
+    return this.shadowTiles;
+  }
+
+  /** Per frame: tiles within the shadow range of the camera cast shadows, the rest do not. */
+  update(cameraX: number, cameraZ: number): void {
+    const shadows = this.renderQuality.profile?.shadows;
+    const range = shadows?.enabled ? shadows.distance + SHADOW_MARGIN : -1;
+    let casting = 0;
+    for (const tile of this.tiles) {
+      const cast = distanceToTile(tile, cameraX, cameraZ) <= range;
+      if (cast) casting++;
+      for (const mesh of tile.meshes) {
+        if (cast) this.renderQuality.addShadowCaster(mesh);
+        else this.renderQuality.removeShadowCaster(mesh);
+      }
+    }
+    this.shadowTiles = casting;
+  }
+
+  dispose(): void {
+    for (const mesh of this.meshes) mesh.dispose();
+  }
 }

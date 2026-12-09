@@ -6,3 +6,4 @@ export {
   type TreeKind,
   type VegetationOptions,
 } from './vegetation.js';
+export { distanceToTile, groupIntoTiles, type Tile } from './tiles.js';

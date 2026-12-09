@@ -21,6 +21,7 @@ export class RenderQuality {
   readonly pipeline: DefaultRenderingPipeline;
   private shadowGenerator: CascadedShadowGenerator | null = null;
   private readonly casters = new Set<AbstractMesh>();
+  private readonly disposeHooked = new WeakSet<AbstractMesh>();
   private current: QualityProfile | null = null;
 
   constructor(
@@ -49,15 +50,24 @@ export class RenderQuality {
     return this.current?.tier ?? null;
   }
 
+  /** Idempotent: casters may be toggled every frame (e.g. vegetation tiles by distance). */
   addShadowCaster(mesh: AbstractMesh): void {
+    if (this.casters.has(mesh)) return;
     this.casters.add(mesh);
     this.shadowGenerator?.addShadowCaster(mesh, false);
-    mesh.onDisposeObservable.addOnce(() => this.removeShadowCaster(mesh));
+    if (!this.disposeHooked.has(mesh)) {
+      this.disposeHooked.add(mesh);
+      mesh.onDisposeObservable.addOnce(() => this.removeShadowCaster(mesh));
+    }
   }
 
   removeShadowCaster(mesh: AbstractMesh): void {
-    this.casters.delete(mesh);
+    if (!this.casters.delete(mesh)) return;
     this.shadowGenerator?.removeShadowCaster(mesh, false);
+  }
+
+  isShadowCaster(mesh: AbstractMesh): boolean {
+    return this.casters.has(mesh);
   }
 
   apply(tier: QualityTier): void {

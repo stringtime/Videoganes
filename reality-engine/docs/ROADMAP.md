@@ -50,7 +50,8 @@ Präzisere Alternative für später: GPU-Zeit per WebGPU-Timestamp-Queries.
 | Kamera bleibt über dem Gelände (Neigung wird begrenzt, Nutzerneigung wird gemerkt) | ✅ |
 | Objekte (Säulen, Tor, Kisten) stehen auf dem Gelände; Spielbereich ±100 m | ✅ |
 | Paket `@reality/world-engine`: Baumplanung aus Seed (Waldflecken, Baumgrenze, Hangneigung, Ausschlusszonen) | ✅ |
-| Wald: ~1 650 Bäume (Nadel/Laub) als Thin Instances – 4 Draw Calls, Schattenwurf, Stamm-Kollision im Spielbereich | ✅ |
+| Wald: ~1 650 Bäume (Nadel/Laub) als Thin Instances, Stamm-Kollision im Spielbereich | ✅ |
+| Wald in 48-m-Kacheln (Sichtkegel-Culling, je Kachel ein Draw Call pro Baumart); Schatten nur von Kacheln im Schattenbereich | ✅ |
 | Biome, Gras/Bodenbewuchs | offen |
 | Dorf aus prozeduralen Gebäuden | offen |
 | Chunk-Streaming und LOD für das Gelände | offen |
@@ -58,8 +59,14 @@ Präzisere Alternative für später: GPU-Zeit per WebGPU-Timestamp-Queries.
 **Bekannte Grenzen:** keine Steigungsbegrenzung (die Figur läuft jede Steigung hinauf); das Gelände ist ein einziges
 Mesh (58 000 Vertices) ohne LOD und wird immer ganz gezeichnet; auf Stufe low (ohne Schatten) ist das Relief schwächer
 lesbar – Vertex-Tönung an Hängen und in der Höhe hilft nur teilweise.
-Bäume: kein LOD und kein Culling je Baum (jede Baumart wird als Ganzes gezeichnet); die Kamera kann durch Kronen
-fahren; Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
+Bäume: noch kein LOD; die Kamera kann durch Kronen fahren; Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
+
+**Wald-Performance:** Die erste Fassung (ein Mesh je Baumteil über die ganze Welt) kostete auf echter Hardware
+(WebGPU, Intel Gen-11) auf medium 42 FPS, 23,7 / 50,1 ms statt 59–60 FPS; die Automatik stufte auf low ab. Ursache
+laut Messung: nichts war cullbar, und beide Schattenkaskaden zeichneten jeden Baum. Nach Kachelung + Zusammenführen
+von Stamm und Krone (Vertex-Farben) + Schatten nur im Nahbereich sinkt die Indexlast des Waldes am selben Standort
+von 723 k auf 111 k (−85 %); im Software-Renderer des Containers sinken die Wald-Mehrkosten pro Frame etwa um die Hälfte.
+Messung auf echter GPU steht aus.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 

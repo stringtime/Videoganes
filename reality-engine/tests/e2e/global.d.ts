@@ -19,6 +19,8 @@ declare global {
         environmentLighting: string;
         groundHeight: number;
         trees: number;
+        treeTiles: number;
+        treeShadowTiles: number;
       } | null;
     };
   }

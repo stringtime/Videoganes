@@ -28,6 +28,8 @@ type Snapshot = {
   environmentLighting: string;
   groundHeight: number;
   trees: number;
+  treeTiles: number;
+  treeShadowTiles: number;
 };
 
 const snapshot = (page: Page): Promise<Snapshot> =>
@@ -76,6 +78,11 @@ test.describe('Milestone 1 – test world', () => {
 
     await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 10, first.frames);
     await expect(page.locator('.reality-perf-overlay')).toContainText('WEBGL2');
+    // Forest is tiled; only tiles near the camera cast shadows.
+    const forest = await snapshot(page);
+    expect(forest.treeTiles).toBeGreaterThan(20);
+    expect(forest.treeShadowTiles).toBeGreaterThan(0);
+    expect(forest.treeShadowTiles).toBeLessThan(forest.treeTiles / 2);
     // Sky cube is GGX-prefiltered once before it becomes the environment texture.
     await page.waitForFunction(() => window.__REALITY__?.snapshot()?.environmentLighting !== 'pending');
     expect((await snapshot(page)).environmentLighting).toBe('prefiltered');
@@ -160,7 +167,11 @@ test.describe('Milestone 1 – test world', () => {
       const before = (await snapshot(page)).frames;
       await page.keyboard.press('KeyQ');
       await page.waitForFunction((f) => (window.__REALITY__?.snapshot()?.frames ?? 0) > f + 3, before);
-      expect((await snapshot(page)).tier).toBe(expected);
+      const s = await snapshot(page);
+      expect(s.tier).toBe(expected);
+      // low has no shadows, so no tree tile may stay registered as a caster.
+      if (expected === 'low') expect(s.treeShadowTiles).toBe(0);
+      else expect(s.treeShadowTiles).toBeGreaterThan(0);
     }
     expect(errors).toEqual([]);
   });

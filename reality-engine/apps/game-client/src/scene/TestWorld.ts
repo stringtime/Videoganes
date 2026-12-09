@@ -41,7 +41,7 @@ import {
   type BrowserRuntime,
 } from '@reality/web-runtime';
 import { createGroundMaterial, pbr } from './materials.js';
-import { TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT, createForest } from './trees.js';
+import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
 import {
   TOUCH_STICK_X,
   TOUCH_STICK_Y,
@@ -70,8 +70,7 @@ export interface TestWorld {
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
   terrain: HeightField;
-  /** Number of trees planted. */
-  trees: number;
+  forest: Forest;
   renderQuality: RenderQuality;
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
@@ -194,8 +193,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   const northRoad = (x: number, z: number): boolean => Math.abs(x) < 8 && z > 0;
   const nearCrate = (x: number, z: number): boolean => crates.some((c) => Math.abs(c.x - x) < 2.5 && Math.abs(c.z - z) < 2.5);
   const trees = planTrees(terrain, { seed, exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) });
-  const forest = createForest(scene, trees);
-  for (const mesh of forest.meshes) renderQuality.addShadowCaster(mesh);
+  const forest = new Forest(scene, trees, renderQuality);
   for (const t of trees) {
     // Trunk colliders only where the player can go.
     if (Math.abs(t.x) > WORLD_HALF_SIZE + 2 || Math.abs(t.z) > WORLD_HALF_SIZE + 2) continue;
@@ -265,6 +263,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     .addFrameSystem({
       name: 'camera-follow',
       update: ({ dt }) => camera.follow(playerNode.position, dt),
+    })
+    .addFrameSystem({
+      name: 'forest-shadows',
+      update: () => forest.update(camera.camera.position.x, camera.camera.position.z),
     });
 
   return {
@@ -272,7 +274,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     camera,
     environment,
     terrain,
-    trees: forest.count,
+    forest,
     renderQuality,
     staticColliders,
     playerTransform: () => world.require(player, TransformC),
@@ -280,6 +282,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     dispose: () => {
       keyboard.dispose();
       touch.dispose();
+      forest.dispose();
       renderQuality.dispose();
       environment.dispose();
       camera.dispose();
