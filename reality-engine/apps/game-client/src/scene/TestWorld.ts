@@ -73,6 +73,8 @@ export interface TestWorld {
   terrain: HeightField;
   forest: Forest;
   renderOrder: RenderOrder;
+  /** On-screen controls for touch devices (stick, jump, toolbar). */
+  touch: TouchControls;
   renderQuality: RenderQuality;
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
@@ -283,6 +285,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     terrain,
     forest,
     renderOrder,
+    touch,
     renderQuality,
     staticColliders,
     playerTransform: () => world.require(player, TransformC),

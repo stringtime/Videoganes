@@ -25,6 +25,7 @@ export class TouchControls {
   private readonly base: HTMLElement;
   private readonly knob: HTMLElement;
   private readonly jump: HTMLButtonElement;
+  private tools: HTMLElement | null = null;
   private readonly controller = new AbortController();
   private stickPointer: number | null = null;
   private readonly radius: number;
@@ -86,6 +87,25 @@ export class TouchControls {
 
   get visible(): boolean {
     return !this.root.hidden;
+  }
+
+  /**
+   * Adds a small button to the toolbar (top right), e.g. for actions that have
+   * a keyboard shortcut on desktop. Shown and hidden together with the stick.
+   */
+  addButton(label: string, onPress: () => void): HTMLButtonElement {
+    if (!this.tools) {
+      this.tools = document.createElement('div');
+      this.tools.className = 'reality-touch-tools';
+      this.root.append(this.tools);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'reality-touch-tool';
+    button.textContent = label;
+    button.addEventListener('click', () => onPress(), { signal: this.controller.signal });
+    this.tools.append(button);
+    return button;
   }
 
   private onStickDown(event: PointerEvent): void {

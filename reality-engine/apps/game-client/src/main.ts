@@ -59,6 +59,13 @@ async function boot(): Promise<void> {
   const overlay = new PerformanceOverlay(document.body);
   // Real GPU time per frame (not rounded up to the refresh like the frame delta).
   const gpuTimer = GpuTimer.attach(runtime.engine);
+  const gpuTimeLabel = (): string => {
+    if (!gpuTimer.supported) return 'n. v.';
+    const ms = gpuTimer.averageMs;
+    if (ms !== null) return `${ms.toFixed(1)} ms`;
+    // Supported, but the browser delivers no (or zeroed) timestamps.
+    return performance.now() - startedAt > 5000 ? 'keine Werte' : '…';
+  };
   overlay.visible = config.showStats;
   // Last two automatic tier changes with seconds since start, e.g.
   // "↓ low · langsam 34 ms @37 s", for field reports (was it a probe or real slowness?).
@@ -83,7 +90,7 @@ async function boot(): Promise<void> {
       'Auto-Wechsel': lastAutoChange,
       davor: previousAutoChange,
       FPS: runtime.frameStats.fps().toFixed(0),
-      'GPU-Zeit': gpuTimer.supported ? (gpuTimer.averageMs?.toFixed(1) ?? '…') + ' ms' : 'n. v.',
+      'GPU-Zeit': gpuTimeLabel(),
       'Reihenfolge (O)': world.renderOrder.frontToBack ? 'vorne → hinten' : 'Material',
       'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,
       'Aktive Meshes': String(runtime.scene.getActiveMeshes().length),
@@ -92,16 +99,31 @@ async function boot(): Promise<void> {
     });
   });
 
+  // Shared by the keyboard shortcuts (desktop) and the touch toolbar (phones, tablets).
+  const cycleQuality = (): void => {
+    const index = QUALITY_TIERS.indexOf(runtime.quality.tier);
+    runtime.setQuality(QUALITY_TIERS[(index + 1) % QUALITY_TIERS.length]!);
+  };
+  // Diagnostic A/B switch for the opaque draw order (compare GPU-Zeit).
+  const toggleDrawOrder = (): void => {
+    world.renderOrder.frontToBack = !world.renderOrder.frontToBack;
+    orderButton.textContent = orderLabel();
+  };
+  const orderLabel = (): string => `Reihenfolge: ${world.renderOrder.frontToBack ? 'v→h' : 'Material'}`;
+
+  const qualityButton = world.touch.addButton(`Qualität: ${runtime.quality.tier}`, cycleQuality);
+  const orderButton = world.touch.addButton(orderLabel(), toggleDrawOrder);
+  world.touch.addButton('Diagnose', () => (overlay.visible = !overlay.visible));
+  runtime.events.on('quality:changed', ({ tier }) => (qualityButton.textContent = `Qualität: ${tier}`));
+
   window.addEventListener('keydown', (event) => {
     if (event.code === 'F3') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
     } else if (event.code === 'KeyO' && !event.repeat) {
-      // Diagnostic A/B switch for the opaque draw order (compare GPU-Zeit).
-      world.renderOrder.frontToBack = !world.renderOrder.frontToBack;
+      toggleDrawOrder();
     } else if (event.code === 'KeyQ' && !event.repeat) {
-      const index = QUALITY_TIERS.indexOf(runtime.quality.tier);
-      runtime.setQuality(QUALITY_TIERS[(index + 1) % QUALITY_TIERS.length]!);
+      cycleQuality();
     }
   });
 

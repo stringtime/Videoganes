@@ -248,6 +248,27 @@ test.describe('Milestone 1 – touch devices', () => {
     await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
     expect(errors).toEqual([]);
   });
+
+  test('toolbar replaces the Q / O / F3 keys', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    const quality = page.locator('.reality-touch-tool', { hasText: 'Qualität' });
+    await expect(quality).toHaveText('Qualität: low');
+    await quality.tap();
+    await expect(quality).toHaveText('Qualität: medium');
+    expect((await snapshot(page)).tier).toBe('medium');
+
+    const order = page.locator('.reality-touch-tool', { hasText: 'Reihenfolge' });
+    await order.tap();
+    await expect(order).toHaveText('Reihenfolge: Material');
+    expect((await snapshot(page)).frontToBack).toBe(false);
+
+    const overlay = page.locator('.reality-perf-overlay');
+    await expect(overlay).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('touch-toolbar.png') });
+    await page.locator('.reality-touch-tool', { hasText: 'Diagnose' }).tap();
+    await expect(overlay).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });
 
 test('touch controls stay hidden on desktop', async ({ page }) => {
