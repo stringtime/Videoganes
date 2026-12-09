@@ -61,13 +61,18 @@ Wechsel mit Zeitpunkt („@37 s“), damit sich Probe-Versuche von echter Überl
 | Wald: ~1 650 Bäume (Nadel/Laub) als Thin Instances, Stamm-Kollision im Spielbereich | ✅ |
 | Wald in 48-m-Kacheln (Sichtkegel-Culling, je Kachel ein Draw Call pro Baumart); Schatten nur von Kacheln im Schattenbereich | ✅ |
 | Biome, Gras/Bodenbewuchs | offen |
-| Dorf aus prozeduralen Gebäuden | offen |
+| Dorf aus Seed (`planVillage`): zwei Straßen mit Platz und Brunnen, 8–24 Häuser (bei Standard-Seed 9), Türen zur Straße, ohne Überlappung | ✅ |
+| Gelände unter dem Dorf eingeebnet (`flatZones`, weicher Übergang); Erdweg vom Spawn ins Dorf; Bäume und Kisten ausgespart | ✅ |
+| Dorf als ein Mesh (ein Draw Call, Vertex-Farben); Box-Kollision je Haus und am Brunnen | ✅ |
+| Kamera rückt vor Häuser/Brunnen, wenn sie dahinter stünde, und gleitet danach weich zurück (`obstacleDistance`) | ✅ |
 | Chunk-Streaming und LOD für das Gelände | offen |
 
 **Bekannte Grenzen:** keine Steigungsbegrenzung (die Figur läuft jede Steigung hinauf); das Gelände ist ein einziges
 Mesh (58 000 Vertices) ohne LOD und wird immer ganz gezeichnet; auf Stufe low (ohne Schatten) ist das Relief schwächer
 lesbar – Vertex-Tönung an Hängen und in der Höhe hilft nur teilweise.
-Bäume: noch kein LOD; die Kamera kann durch Kronen fahren; Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
+Dorf: Häuser sind geschlossene Blöcke (keine Innenräume, Türen sind nur Farbflächen); alle Häuser achsparallel;
+Wegeführung nur als Bodentönung, kein eigenes Mesh. Messung der Dorf-Kosten auf echter GPU steht aus.
+Bäume: noch kein LOD; die Kamera kann durch Kronen und Stämme fahren (bewusst: Kamera-Kollision nur mit Häusern und Brunnen, sonst springt sie im Wald); Kollision nur am Stamm (Box), Kronen sind nicht begehbar. Planung aller Bäume dauert ≈ 15 ms beim Laden.
 
 **Wald-Performance:** Die erste Fassung (ein Mesh je Baumteil über die ganze Welt) kostete auf echter Hardware
 (WebGPU, Intel Gen-11) auf medium 42 FPS, 23,7 / 50,1 ms statt 59–60 FPS; die Automatik stufte auf low ab. Ursache
@@ -96,7 +101,7 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 
-1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing; offen: Biome/Bodenbewuchs, kleines Dorf aus prozeduralen Gebäuden, Chunk-Streaming, LOD.
+1. **Phase 2 – World Engine:** ✅ Heightmap-Terrain aus Seed, ✅ Wald per Instancing, ✅ kleines Dorf aus prozeduralen Gebäuden; offen: Biome/Bodenbewuchs, Chunk-Streaming, LOD.
 2. **Tag-Nacht-Wechsel:** Sonnenstand aus Weltzeit, dynamische Himmelsfarben, Neuberechnung der Himmels-Cubemap (CPU + Vorfilterung, gedrosselt).
 3. **Phase 3 – Character Engine:** glTF-Charaktere, Animations-State-Machine (idle/walk/run/jump), Character DNA.
 4. **NPCs:** fünf NPCs mit Tagesabläufen (State Machine + Zeitplan), lokal ohne KI-API.

@@ -21,7 +21,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
    ├── @reality/shared-game-logic  Spielregeln (Charakterbewegung, Kollision) – Client UND Server
-   ├── @reality/world-engine       Weltplanung aus Seed: Vegetation (später Biome, Dorf) – Client UND Server
+   ├── @reality/world-engine       Weltplanung aus Seed: Vegetation, Dorf (später Biome) – Client UND Server
    ├── @reality/terrain-engine     Gelände aus Seed: Rauschen, Höhenfeld, Mesh-Daten – Client UND Server
    │        │
    └────────┴── @reality/engine-core  ECS, Fixed-Step-Loop, Events, Mathe, Seeds, Diagnose, Qualitätslogik
@@ -29,16 +29,16 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 
 | Paket | Status | Inhalt | Darf importieren |
 |---|---|---|---|
-| `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform` | nichts |
+| `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform`, `rayAabbDistance` | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera`, `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
-| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain`, `buildTerrainMeshData` | engine-core |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment`, `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData` | engine-core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
 | `RenderOrder`, `GpuTimer` (in web-runtime) | implementiert | Opaque-Sortierung vorne → hinten mit Ebenen (Gelände, Himmel zuletzt); GPU-Zeit pro Frame über Timestamp-/Timer-Queries | – |
-| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen), `groupIntoTiles`/`distanceToTile` (Kacheln für Culling und Streaming); geplant: Biome, Dorf, Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
+| `@reality/world-engine` | teilweise (Phase 2) | `scatterPoints` (Jitter-Raster, je Zelle eigener Seed → chunk-stabil), `planTrees` (Waldflecken, Höhe, Hangneigung, Ausschlusszonen), `groupIntoTiles`/`distanceToTile` (Kacheln für Culling und Streaming), `planVillage`/`houseBounds` (Häuser an zwei Straßen, Brunnen; Höhe aus dem Gelände); geplant: Biome, Streaming. Nur Daten, kein Rendering | engine-core, terrain-engine |
 | `packages/character-engine`, `animation` | geplant (Phase 3) | Character DNA, Animation | – |
 | `packages/npc-intelligence` | geplant | Behavior Trees, Utility AI, Tagesabläufe | engine-core |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |
