@@ -9,7 +9,7 @@ Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser get
 | pnpm-Monorepo, TypeScript strict, Vite, Vitest, Playwright | ✅ |
 | Engine-Kern: ECS, Fixed-Step-Loop, Events, Seeds, Diagnose | ✅ |
 | Babylon.js-Runtime mit WebGPU → WebGL-2-Fallback | ✅ (WebGL 2 im Container getestet; WebGPU auf echter Hardware bestätigt: Intel Gen-11, Chrome) |
-| Adaptive Qualitätsstufen | ✅ (Herabstufen; Heraufstufen siehe Einschränkung unten) |
+| Adaptive Qualitätsstufen | ✅ (inkl. Probe-Aufstieg bei VSync-Begrenzung, siehe unten) |
 | Erste interaktive 3D-Szene: Spielfigur, Third-Person-Kamera, PBR, Schatten | ✅ |
 | Build- und Testsystem (`pnpm check`, `pnpm test:e2e`) | ✅ |
 | Touch-Steuerung (virtueller Stick, Sprung-Taste) | ✅ (emuliert getestet) |
@@ -33,9 +33,12 @@ verschwinden sie. Lösung: `DaylightEnvironment` erzeugt die Himmels-Cubemap det
 Farbverlauf wie die Himmelskuppel (`skyGradient.ts`) und filtert sie einmalig per `HDRFiltering` vor; bis dahin bzw.
 bei Fehlschlag bleibt das Umgebungslicht aus. Nebeneffekt: Reflexionen zeigen jetzt korrekt Himmel oben, Boden unten.
 
-**Bekannte Einschränkung adaptive Qualität:** Gemessen wird die Zeit zwischen Frames, die an VSync gebunden ist. Auf
-60-Hz-Displays liegt sie bei ≥ 16,7 ms, das Heraufstufen-Kriterium (p90 < 0,6 × Budget) wird daher nie erreicht –
-der Controller stuft nur herunter. Abhilfe in Phase 2: GPU-Zeit per WebGPU-Timestamp-Queries bzw. `EXT_disjoint_timer_query`.
+**Adaptive Qualität und VSync:** Gemessen wird die Zeit zwischen Frames, die an VSync gebunden ist (60 Hz: ≥ 16,7 ms).
+Das Kriterium „deutlich unter Budget“ greift dort nie. Beobachtet auf echter Hardware: nach dem Gelände-Update stufte die
+Automatik einmal auf low herunter und blieb dort. Lösung (umgesetzt): **Probe-Aufstieg** – nach 20 stabilen Fenstern
+(≈ 30 s, p90 ≤ 1,1 × Budget) wird die nächste Stufe versucht; ist sie zu langsam, geht es zurück, und die Wartezeit für
+diese Stufe verdoppelt sich (bis 8×). Die Diagnoseanzeige zeigt den letzten automatischen Wechsel samt Grund und p90.
+Präzisere Alternative für später: GPU-Zeit per WebGPU-Timestamp-Queries.
 
 ## Phase 2 – World Engine  ← aktuell
 

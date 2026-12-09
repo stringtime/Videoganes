@@ -30,8 +30,8 @@ describe('QualityController', () => {
     expect(changes).toEqual([expect.objectContaining({ from: 'low', to: 'medium', reason: 'headroom' })]);
   });
 
-  it('holds steady inside the comfort band', () => {
-    const qc = new QualityController({ initialTier: 'medium', windowFrames: 10 });
+  it('holds steady inside the comfort band (probing disabled)', () => {
+    const qc = new QualityController({ initialTier: 'medium', windowFrames: 10, probeWindows: 0 });
     expect(feed(qc, 14, 500)).toHaveLength(0);
     expect(qc.tier).toBe('medium');
   });
@@ -58,5 +58,43 @@ describe('QualityController', () => {
     expect(feed(qc, 100, 50)).toHaveLength(0);
     qc.setTier('low');
     expect(qc.tier).toBe('low');
+  });
+
+  it('probes the next tier after a long vsync-capped stable run', () => {
+    // 60 Hz display: frames never go below 16.7 ms, so "headroom" never triggers.
+    const qc = new QualityController({ initialTier: 'low', windowFrames: 10, cooldownWindows: 0, probeWindows: 5 });
+    expect(feed(qc, 16.7, 40)).toHaveLength(0);
+    expect(qc.windowsUntilProbe).toBe(1);
+    expect(feed(qc, 16.7, 10)).toEqual([expect.objectContaining({ from: 'low', to: 'medium', reason: 'probe' })]);
+  });
+
+  it('steps back from a failed probe and waits twice as long before trying that tier again', () => {
+    const qc = new QualityController({ initialTier: 'low', windowFrames: 10, cooldownWindows: 0, probeWindows: 5 });
+    feed(qc, 16.7, 50); // probe: low → medium
+    expect(qc.tier).toBe('medium');
+    expect(feed(qc, 30, 10)).toEqual([expect.objectContaining({ from: 'medium', to: 'low', reason: 'slow' })]);
+    expect(qc.windowsUntilProbe).toBe(10);
+    expect(feed(qc, 16.7, 90)).toHaveLength(0);
+    expect(feed(qc, 16.7, 10)).toEqual([expect.objectContaining({ to: 'medium', reason: 'probe' })]);
+    // Fails again: backoff doubles once more, capped by maxProbeBackoff.
+    feed(qc, 30, 10);
+    expect(qc.windowsUntilProbe).toBe(20);
+  });
+
+  it('a stable probed tier stays, unstable windows reset the stable count', () => {
+    const qc = new QualityController({ initialTier: 'low', windowFrames: 10, cooldownWindows: 0, probeWindows: 5 });
+    feed(qc, 16.7, 40);
+    feed(qc, 19, 10); // between probe factor (18.4) and downgrade factor (20): not stable, not slow
+    expect(qc.windowsUntilProbe).toBe(5);
+    feed(qc, 16.7, 50);
+    expect(qc.tier).toBe('medium');
+    expect(feed(qc, 16.7, 30)).toHaveLength(0);
+    expect(qc.tier).toBe('medium');
+  });
+
+  it('never probes beyond maxTier', () => {
+    const qc = new QualityController({ initialTier: 'high', maxTier: 'high', windowFrames: 10, probeWindows: 2 });
+    expect(feed(qc, 16.7, 200)).toHaveLength(0);
+    expect(qc.windowsUntilProbe).toBe(Infinity);
   });
 });

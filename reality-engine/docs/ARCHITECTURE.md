@@ -117,6 +117,8 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 
 - `QualityController` (engine-core, reine Logik, getestet): beobachtet Frametimes in Fenstern zu 90 Frames,
   stuft bei p90 > 1,2 × Budget herunter, erst nach 3 Fenstern mit p90 < 0,6 × Budget wieder herauf; Cooldown gegen Pendeln.
+  Weil Frametimes an VSync gebunden sind, zusätzlich **Probe-Aufstieg**: nach 20 stabilen Fenstern (p90 ≤ 1,1 × Budget)
+  Versuch der nächsten Stufe; scheitert er, Rückkehr und verdoppelte Wartezeit für diese Stufe (max. 8×).
 - `QUALITY_PROFILES` (web-runtime, reine Daten): Pixel-Ratio-Deckel, Renderskalierung, Schatten, MSAA/FXAA, Bloom, Sichtweite.
 - `RenderQuality.apply(tier)` setzt das Profil in Babylon um (Schatten-Generator wird nur bei Änderung neu gebaut).
 - Starttier konservativ per `pickInitialTier` (Backend, mobil, CPU-Kerne). Manuell: `?quality=` oder Taste **Q**.
