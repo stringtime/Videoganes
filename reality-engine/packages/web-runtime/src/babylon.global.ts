@@ -1,0 +1,76 @@
+/**
+ * Alternative implementation of `./babylon.ts` for the "cdn" build variant:
+ * takes every Babylon.js symbol from the global `BABYLON` object of the
+ * official UMD build (npm package `babylonjs`, loaded by a <script> tag)
+ * instead of bundling `@babylonjs/core`.
+ *
+ * Used where the page must not ship Babylon itself, e.g. preview links.
+ * The type annotations bind each export to the real facade, so both variants
+ * stay identical in shape (typecheck fails if one drifts).
+ */
+import type * as Facade from './babylon.js';
+
+export type {
+  AbstractEngine,
+  AbstractMesh,
+  InstancedMesh,
+  Camera,
+} from './babylon.js';
+
+const B = (globalThis as { BABYLON?: Record<string, unknown> }).BABYLON;
+if (!B) {
+  throw new Error('Babylon.js (global build) is not loaded: expected window.BABYLON');
+}
+
+function pick<K extends keyof typeof Facade>(name: K): (typeof Facade)[K] {
+  const value = B![name];
+  if (value === undefined) throw new Error(`Babylon.js global build lacks "${name}"`);
+  return value as (typeof Facade)[K];
+}
+
+export const Engine = pick('Engine');
+export const WebGPUEngine = pick('WebGPUEngine');
+export const Scene = pick('Scene');
+export const TransformNode = pick('TransformNode');
+export const Mesh = pick('Mesh');
+export const CreateBox = pick('CreateBox');
+export const CreateSphere = pick('CreateSphere');
+export const CreateGround = pick('CreateGround');
+export const CreateCapsule = pick('CreateCapsule');
+export const Vector3 = pick('Vector3');
+export const Color3 = pick('Color3');
+export const Color4 = pick('Color4');
+export const ArcRotateCamera = pick('ArcRotateCamera');
+export const DirectionalLight = pick('DirectionalLight');
+export const HemisphericLight = pick('HemisphericLight');
+export const CascadedShadowGenerator = pick('CascadedShadowGenerator');
+export const StandardMaterial = pick('StandardMaterial');
+export const PBRMaterial = pick('PBRMaterial');
+export const ImageProcessingConfiguration = pick('ImageProcessingConfiguration');
+export const Texture = pick('Texture');
+export const DynamicTexture = pick('DynamicTexture');
+export const RenderTargetTexture = pick('RenderTargetTexture');
+export const ReflectionProbe = pick('ReflectionProbe');
+export const DefaultRenderingPipeline = pick('DefaultRenderingPipeline');
+
+// Value + type pairs: re-declare the types so `type X` imports keep working.
+export type Engine = Facade.Engine;
+export type WebGPUEngine = Facade.WebGPUEngine;
+export type Scene = Facade.Scene;
+export type TransformNode = Facade.TransformNode;
+export type Mesh = Facade.Mesh;
+export type Vector3 = Facade.Vector3;
+export type Color3 = Facade.Color3;
+export type Color4 = Facade.Color4;
+export type ArcRotateCamera = Facade.ArcRotateCamera;
+export type DirectionalLight = Facade.DirectionalLight;
+export type HemisphericLight = Facade.HemisphericLight;
+export type CascadedShadowGenerator = Facade.CascadedShadowGenerator;
+export type StandardMaterial = Facade.StandardMaterial;
+export type PBRMaterial = Facade.PBRMaterial;
+export type ImageProcessingConfiguration = Facade.ImageProcessingConfiguration;
+export type Texture = Facade.Texture;
+export type DynamicTexture = Facade.DynamicTexture;
+export type RenderTargetTexture = Facade.RenderTargetTexture;
+export type ReflectionProbe = Facade.ReflectionProbe;
+export type DefaultRenderingPipeline = Facade.DefaultRenderingPipeline;

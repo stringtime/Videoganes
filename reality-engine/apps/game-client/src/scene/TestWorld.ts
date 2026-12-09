@@ -1,4 +1,13 @@
-import { Color3, MeshBuilder, TransformNode, Vector3, type Mesh } from '@babylonjs/core';
+import {
+  Color3,
+  CreateBox,
+  CreateCapsule,
+  CreateGround,
+  CreateSphere,
+  TransformNode,
+  Vector3,
+  type Mesh,
+} from '@reality/web-runtime/babylon';
 import {
   PreviousTransformC,
   Random,
@@ -25,11 +34,17 @@ import {
   RenderNodeC,
   RenderQuality,
   ThirdPersonCamera,
+  TouchControls,
   createRenderSyncSystem,
   type BrowserRuntime,
 } from '@reality/web-runtime';
 import { createGroundMaterial, pbr } from './materials.js';
-import { createPlayerActions, createPlayerInputSystem } from './playerInput.js';
+import {
+  TOUCH_STICK_X,
+  TOUCH_STICK_Y,
+  createPlayerActions,
+  createPlayerInputSystem,
+} from './playerInput.js';
 
 export const WORLD_HALF_SIZE = 60;
 const GROUND_SIZE = 480; // visual ground extends past the playable bounds to the fog
@@ -63,7 +78,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   runtime.setQualityApplier((tier) => renderQuality.apply(tier));
 
   // --- Ground --------------------------------------------------------------
-  const ground = MeshBuilder.CreateGround('ground', { width: GROUND_SIZE, height: GROUND_SIZE }, scene);
+  const ground = CreateGround('ground', { width: GROUND_SIZE, height: GROUND_SIZE }, scene);
   ground.material = createGroundMaterial(scene, rng.fork('ground'), GROUND_SIZE / 4);
   ground.receiveShadows = true;
   ground.isPickable = false;
@@ -92,7 +107,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     const angle = (i / pillarCount) * Math.PI * 2;
     const height = 3 + rng.range(0, 2.5);
     const size = new Vector3(1.2, height, 1.2);
-    const pillar = MeshBuilder.CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
+    const pillar = CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
     pillar.material = stone;
     addStaticBox(pillar, new Vector3(Math.sin(angle) * 14, height / 2, Math.cos(angle) * 14), size);
   }
@@ -100,11 +115,11 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   // Gate (two posts + lintel) north of the spawn.
   const gateMat = pbr(scene, 'gate', '#6e5a48', 0.7);
   for (const x of [-2.5, 2.5]) {
-    const post = MeshBuilder.CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
+    const post = CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
     post.material = gateMat;
     addStaticBox(post, new Vector3(x, 2.25, 24), new Vector3(0.8, 4.5, 0.8));
   }
-  const lintel = MeshBuilder.CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
+  const lintel = CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
   lintel.material = gateMat;
   lintel.position.set(0, 4.85, 24);
   lintel.receiveShadows = true;
@@ -113,7 +128,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
 
   // Crates: one source mesh, GPU instances for the rest (instanced rendering).
   const crateMat = pbr(scene, 'crate', '#a0703d', 0.65);
-  const crateSource = MeshBuilder.CreateBox('crate', { size: 1.2 }, scene);
+  const crateSource = CreateBox('crate', { size: 1.2 }, scene);
   crateSource.material = crateMat;
   crateSource.receiveShadows = true;
   renderQuality.addShadowCaster(crateSource);
@@ -137,7 +152,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   for (let i = 0; i < 6; i++) {
     for (let m = 0; m < 2; m++) {
       const roughness = 0.05 + i * 0.18;
-      const sphere = MeshBuilder.CreateSphere(`pbr-${i}-${m}`, { diameter: 1.1, segments: 24 }, scene);
+      const sphere = CreateSphere(`pbr-${i}-${m}`, { diameter: 1.1, segments: 24 }, scene);
       sphere.material = pbr(scene, `pbr-${i}-${m}`, m === 1 ? '#d8b25a' : '#c23b3b', roughness, m);
       const position = new Vector3(-9 + i * 1.6, 0.55, -8 - m * 1.6);
       addStaticBox(sphere, position, new Vector3(1.1, 1.1, 1.1));
@@ -146,12 +161,12 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
 
   // --- Player ---------------------------------------------------------------
   const playerNode = new TransformNode('player', scene);
-  const body = MeshBuilder.CreateCapsule('player-body', { height: 1.8, radius: 0.4, tessellation: 20 }, scene);
+  const body = CreateCapsule('player-body', { height: 1.8, radius: 0.4, tessellation: 20 }, scene);
   body.parent = playerNode;
   body.position.y = 0.9;
   const playerMat = pbr(scene, 'player', '#2f6fd6', 0.45, 0.1);
   body.material = playerMat;
-  const visor = MeshBuilder.CreateBox('player-visor', { width: 0.5, height: 0.18, depth: 0.2 }, scene);
+  const visor = CreateBox('player-visor', { width: 0.5, height: 0.18, depth: 0.2 }, scene);
   visor.parent = playerNode;
   visor.position.set(0, 1.5, 0.33);
   const visorMat = pbr(scene, 'visor', '#101418', 0.15, 0.8);
@@ -173,6 +188,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
   // --- Systems ---------------------------------------------------------------
   const actions = createPlayerActions();
   const keyboard = new KeyboardInput(actions);
+  const touch = new TouchControls(actions, document.body, { axisX: TOUCH_STICK_X, axisY: TOUCH_STICK_Y });
   core
     .addFixedSystem(createPlayerInputSystem(actions, player, () => camera.yaw))
     .addFixedSystem(createTransformSnapshotSystem())
@@ -199,6 +215,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string): TestWorl
     playerBody: () => world.require(player, CharacterBodyC),
     dispose: () => {
       keyboard.dispose();
+      touch.dispose();
       renderQuality.dispose();
       environment.dispose();
       camera.dispose();

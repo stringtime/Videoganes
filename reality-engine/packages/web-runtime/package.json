@@ -4,9 +4,13 @@
   "private": true,
   "description": "Browser runtime: Babylon.js render backend (WebGPU / WebGL 2), quality management, input, diagnostics.",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/babylon.ts",
+    "./src/babylon.global.ts"
+  ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./babylon": "./src/babylon.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

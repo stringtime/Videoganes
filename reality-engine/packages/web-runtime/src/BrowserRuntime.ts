@@ -1,4 +1,4 @@
-import { Scene, type AbstractEngine } from '@babylonjs/core';
+import { Scene, type AbstractEngine } from './babylon.js';
 import {
   CoreEngine,
   EventBus,

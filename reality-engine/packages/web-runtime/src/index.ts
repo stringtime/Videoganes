@@ -22,3 +22,5 @@ export { DaylightEnvironment, type DaylightOptions } from './DaylightEnvironment
 export { RenderQuality } from './RenderQuality.js';
 export { PerformanceOverlay } from './PerformanceOverlay.js';
 export { BrowserRuntime, type BrowserRuntimeOptions, type RuntimeEvents } from './BrowserRuntime.js';
+export { TouchControls, type TouchControlsOptions } from './TouchControls.js';
+export { stickVector } from './touchMath.js';

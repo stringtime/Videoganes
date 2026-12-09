@@ -6,11 +6,15 @@ export const PLAYER_BINDINGS = {
   back: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
-  run: ['ShiftLeft', 'ShiftRight'],
-  jump: ['Space'],
+  run: ['ShiftLeft', 'ShiftRight', 'TouchRun'],
+  jump: ['Space', 'TouchJump'],
 } as const;
 
 export type PlayerAction = keyof typeof PLAYER_BINDINGS;
+
+/** Analog controls written by the on-screen touch stick. */
+export const TOUCH_STICK_X = 'TouchStickX';
+export const TOUCH_STICK_Y = 'TouchStickY';
 
 export const createPlayerActions = (): ActionMap<PlayerAction> => new ActionMap(PLAYER_BINDINGS);
 
@@ -28,8 +32,8 @@ export function createPlayerInputSystem(
     update: ({ world }) => {
       const intent = world.get(player, MoveIntentC);
       if (!intent) return;
-      intent.moveX = actions.axis('left', 'right');
-      intent.moveZ = actions.axis('back', 'forward');
+      intent.moveX = actions.axis('left', 'right', TOUCH_STICK_X);
+      intent.moveZ = actions.axis('back', 'forward', TOUCH_STICK_Y);
       intent.run = actions.isActive('run');
       if (actions.wasTriggered('jump')) intent.jump = true;
       intent.referenceYaw = cameraYaw();

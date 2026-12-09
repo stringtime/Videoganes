@@ -1,4 +1,4 @@
-import { ArcRotateCamera, Vector3, type Scene } from '@babylonjs/core';
+import { ArcRotateCamera, Vector3, type Scene } from './babylon.js';
 import type { Vec3 } from '@reality/engine-core';
 import { arcAlphaToYaw, yawToArcAlpha } from './cameraMath.js';
 

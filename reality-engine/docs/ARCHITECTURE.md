@@ -86,6 +86,13 @@ Die Testwelt ist über `?seed=` reproduzierbar.
 2. Sonst WebGL 2 (`Engine`). Der Grund des Fallbacks wird protokolliert.
 3. WebGL 1 wird **abgelehnt** (`UnsupportedBrowserError`) – keine Float-Render-Targets/MSAA-Targets garantiert.
 
+**Babylon-Fassade:** Sämtlicher Code importiert Babylon ausschließlich über `@reality/web-runtime/babylon`
+(`packages/web-runtime/src/babylon.ts`). Dort wird jedes Feature einzeln aus seinem Babylon-9-Modul importiert
+(statt des Gesamtpakets). Ergebnis: Initial-Download 466 KB gzip statt 1.622 KB; Shader werden je Backend
+(GLSL oder WGSL) erst bei Bedarf nachgeladen. Neue Babylon-Features werden nur dort ergänzt.
+Die Variante `babylon.global.ts` liefert dieselben Symbole aus dem globalen UMD-Build (Build-Modus `cdn`,
+siehe README); ein Unit-Test stellt sicher, dass beide Fassaden dieselben Exporte haben.
+
 Es werden nur Babylon-Kernfeatures mit nativen WGSL-Shadern verwendet (PBR, Standard, Post-Processing,
 Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (glslang/twgsl) vom CDN laden.
 
@@ -114,9 +121,11 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 
 ### 4.4 Eingabe
 
-`ActionMap` (engine-core) bildet physische Tasten (`KeyboardEvent.code`, layoutunabhängig – WASD funktioniert
+`ActionMap` (engine-core) bildet physische Tasten und analoge Achsen (`KeyboardEvent.code`, layoutunabhängig – WASD funktioniert
 auch auf QWERTZ/AZERTY) auf benannte Aktionen ab. Der Spieler-Input wird im Fixed-Step zu einem
-`MoveIntent` übersetzt. **Dieser Intent ist später genau das, was an den autoritativen Server geschickt wird.**
+`MoveIntent` übersetzt. Auf Touch-Geräten liefert `TouchControls` (web-runtime) einen virtuellen Stick
+(analoge Achse, Vollausschlag = Rennen) und eine Sprung-Taste; Tastatur und Touch speisen dieselben Aktionen.
+**Dieser Intent ist später genau das, was an den autoritativen Server geschickt wird.**
 
 ## 5. Gemeinsame Spiellogik (`shared-game-logic`)
 

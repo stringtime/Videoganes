@@ -42,4 +42,19 @@ describe('ActionMap', () => {
     input.releaseAll();
     expect(input.isActive('forward')).toBe(false);
   });
+
+  it('combines digital and analog input on one axis', () => {
+    const input = new ActionMap(bindings);
+    input.setAnalog('stickY', 0.4);
+    expect(input.axis('back', 'forward', 'stickY')).toBeCloseTo(0.4);
+    input.press('KeyW');
+    expect(input.axis('back', 'forward', 'stickY')).toBe(1); // clamped
+    input.setAnalog('stickY', -7);
+    expect(input.analog('stickY')).toBe(-1);
+    input.setAnalog('stickY', Number.NaN);
+    expect(input.analog('stickY')).toBe(0);
+    input.setAnalog('stickY', 0.5);
+    input.releaseAll();
+    expect(input.analog('stickY')).toBe(0);
+  });
 });

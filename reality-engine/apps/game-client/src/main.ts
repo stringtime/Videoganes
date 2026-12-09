@@ -56,6 +56,7 @@ async function boot(): Promise<void> {
     const p = world.playerTransform().position;
     overlay.update(performance.now(), {
       Backend: runtime.backend.kind.toUpperCase(),
+      GPU: runtime.backend.adapter.length > 28 ? `${runtime.backend.adapter.slice(0, 27)}…` : runtime.backend.adapter,
       Qualität: `${runtime.quality.tier}${runtime.quality.enabled ? ' (auto)' : ''}`,
       FPS: runtime.frameStats.fps().toFixed(0),
       'Frame ⌀ / p95': `${runtime.frameStats.averageMs().toFixed(1)} / ${runtime.frameStats.percentileMs(95).toFixed(1)} ms`,

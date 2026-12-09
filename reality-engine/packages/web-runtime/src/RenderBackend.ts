@@ -1,4 +1,4 @@
-import { Engine, WebGPUEngine, type AbstractEngine } from '@babylonjs/core';
+import { Engine, WebGPUEngine, type AbstractEngine } from './babylon.js';
 
 export type BackendPreference = 'auto' | 'webgpu' | 'webgl2';
 export type RenderBackendKind = 'webgpu' | 'webgl2';

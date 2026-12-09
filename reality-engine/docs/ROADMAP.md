@@ -12,9 +12,16 @@ Regel: Kein neues großes System, bevor der vorherige Meilenstein im Browser get
 | Adaptive Qualitätsstufen | ✅ |
 | Erste interaktive 3D-Szene: Spielfigur, Third-Person-Kamera, PBR, Schatten | ✅ |
 | Build- und Testsystem (`pnpm check`, `pnpm test:e2e`) | ✅ |
+| Touch-Steuerung (virtueller Stick, Sprung-Taste) | ✅ (emuliert getestet) |
+| Bundle-Größe: gezielte Babylon-Imports | ✅ 466 KB statt 1.622 KB gzip initial |
+| Build-Variante `cdn` (Babylon per SRI-gepinntem CDN-Script) | ✅ |
 
 **Offen vor Abschluss von Phase 1:** WebGPU-Pfad auf echter Hardware (Chrome/Edge) prüfen; Firefox- und Safari-Test;
-Touch-Steuerung für Mobilgeräte; Bundle-Größe von Babylon reduzieren (gezielte Imports statt Barrel).
+Touch auf echtem Gerät; dunkle Einzelpixel auf Stufe high/ultra auf echter GPU prüfen (siehe unten).
+
+**Untersuchung dunkle Einzelpixel (high/ultra):** Im Container auf high sichtbar, auf low/medium nicht. Ausgeschlossen:
+Schatten (auch ohne Schatten vorhanden), Shadow-Bias, MSAA, Bloom, Mesh-Normalen. Medium kaschiert sie per FXAA.
+Verdacht: Artefakt des Software-Rasterizers (SwiftShader). Muss auf echter GPU geprüft werden.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 

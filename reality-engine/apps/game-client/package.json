@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build:cdn": "vite build --mode cdn"
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.1",

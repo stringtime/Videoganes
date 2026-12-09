@@ -7,7 +7,7 @@ import {
   type Camera,
   type DirectionalLight,
   type Scene,
-} from '@babylonjs/core';
+} from './babylon.js';
 import type { QualityTier } from '@reality/engine-core';
 import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './QualityProfiles.js';
 

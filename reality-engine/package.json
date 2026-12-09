@@ -17,7 +17,9 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:dev": "E2E_TARGET=dev playwright test",
-    "check": "pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm test && pnpm build",
+    "build:cdn": "pnpm --filter @reality/game-client build:cdn",
+    "test:e2e:cdn": "E2E_TARGET=cdn playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

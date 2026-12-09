@@ -4,7 +4,7 @@ import {
   DirectionalLight,
   DynamicTexture,
   HemisphericLight,
-  MeshBuilder,
+  CreateSphere,
   ReflectionProbe,
   RenderTargetTexture,
   Scene,
@@ -12,7 +12,7 @@ import {
   Texture,
   Vector3,
   type Mesh,
-} from '@babylonjs/core';
+} from './babylon.js';
 
 export interface DaylightOptions {
   /** Direction the sunlight travels (pointing from the sun to the ground). */
@@ -80,7 +80,7 @@ export class DaylightEnvironment {
 
   private createSkyDome(zenith: string, horizon: string, ground: string): Mesh {
     const scene = this.scene;
-    const sky = MeshBuilder.CreateSphere('sky-dome', { diameter: 1000, segments: 24, sideOrientation: 1 }, scene);
+    const sky = CreateSphere('sky-dome', { diameter: 1000, segments: 24, sideOrientation: 1 }, scene);
     sky.infiniteDistance = true;
     sky.isPickable = false;
     sky.applyFog = false;

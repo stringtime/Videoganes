@@ -48,3 +48,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1018; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 720px) { .help { display: none; } }
+.reality-touch { position: fixed; inset: auto 0 0 0; height: 0; }
+.reality-touch[hidden] { display: none; }
+.reality-touch-stick {
+  position: fixed; left: max(24px, env(safe-area-inset-left)); bottom: max(28px, env(safe-area-inset-bottom));
+  width: 132px; height: 132px; border-radius: 50%;
+  background: radial-gradient(circle, #ffffff10 0 55%, #ffffff22 56% 100%);
+  border: 2px solid #ffffff40; touch-action: none; display: grid; place-items: center;
+}
+.reality-touch-knob {
+  width: 56px; height: 56px; border-radius: 50%; background: #e9eef5cc;
+  box-shadow: 0 2px 8px #0008; pointer-events: none;
+}
+.reality-touch-jump {
+  position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(40px, env(safe-area-inset-bottom));
+  width: 88px; height: 88px; border-radius: 50%; border: 2px solid #ffffff55;
+  background: #7cc4ff55; color: var(--ink); font: 600 14px/1 system-ui, sans-serif; touch-action: none;
+}
+.reality-touch-jump:active { background: #7cc4ffaa; }
+@media (any-pointer: coarse) { .reality-perf-overlay { bottom: auto; top: 64px; } }
+@media (pointer: coarse) { .help { display: none; } }

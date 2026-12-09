@@ -1,5 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Offline runs of the cdn build variant: serve the Babylon UMD build from a local file.
+// The page's Subresource Integrity check still verifies the exact bytes.
+const babylonUmdFile = process.env.BABYLON_UMD_FILE;
+if (babylonUmdFile) {
+  test.beforeEach(async ({ page }) => {
+    await page.route('https://cdn.jsdelivr.net/npm/babylonjs@*/babylon.js', (route) =>
+      route.fulfill({
+        path: babylonUmdFile,
+        contentType: 'application/javascript',
+        headers: { 'access-control-allow-origin': '*' },
+      }),
+    );
+  });
+}
+
 type Snapshot = {
   backend: string;
   adapter: string;
@@ -141,4 +156,49 @@ test.describe('Milestone 1 – test world', () => {
     expect(['webgpu', 'webgl2']).toContain(s.backend);
     expect(errors).toEqual([]);
   });
+});
+
+test.describe('Milestone 1 – touch devices', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+
+  test('virtual stick moves the player and the jump button jumps', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low');
+    const stick = page.locator('.reality-touch-stick');
+    await expect(stick).toBeVisible();
+    await expect(page.locator('.reality-touch-jump')).toBeVisible();
+
+    // Push the stick fully up (= forward) with a synthetic touch pointer.
+    const box = (await stick.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const pointer = (type: string, x: number, y: number) =>
+      stick.dispatchEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true });
+    const start = await snapshot(page);
+    await pointer('pointerdown', cx, cy);
+    await pointer('pointermove', cx, cy - 80);
+    await page.waitForFunction((t) => (window.__REALITY__?.snapshot()?.tick ?? 0) >= t + 60, start.tick);
+    await page.screenshot({ path: testInfo.outputPath('touch.png') });
+    await pointer('pointerup', cx, cy - 80);
+    const moved = await snapshot(page);
+    // Full deflection = run speed, so clearly more than walking distance.
+    expect(moved.player.z).toBeGreaterThan(5);
+    expect(Math.abs(moved.player.x)).toBeLessThan(0.05);
+
+    // Released stick: the player stops.
+    await page.waitForFunction((t) => (window.__REALITY__?.snapshot()?.tick ?? 0) >= t + 30, moved.tick);
+    const stopped = await snapshot(page);
+    await page.waitForFunction((t) => (window.__REALITY__?.snapshot()?.tick ?? 0) >= t + 30, stopped.tick);
+    expect((await snapshot(page)).player.z).toBeCloseTo(stopped.player.z, 5);
+
+    await page.locator('.reality-touch-jump').dispatchEvent('pointerdown', { pointerId: 8, pointerType: 'touch', bubbles: true });
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.player.y ?? 0) > 0.3);
+    await page.locator('.reality-touch-jump').dispatchEvent('pointerup', { pointerId: 8, pointerType: 'touch', bubbles: true });
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
+    expect(errors).toEqual([]);
+  });
+});
+
+test('touch controls stay hidden on desktop', async ({ page }) => {
+  await openWorld(page, '?renderer=webgl2&quality=low&stats=0');
+  await expect(page.locator('.reality-touch')).toBeHidden();
 });
