@@ -1,16 +1,11 @@
-import {
-  Color3,
-  CreateCylinder,
-  CreateIcoSphere,
-  Matrix,
-  type Mesh,
-  VertexData,
-  type Scene,
-} from '@reality/web-runtime/babylon';
+import { PBRMaterial, VertexData, type Scene } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
 import type { TreeInstance, TreeKind } from '@reality/world-engine';
-import { TiledInstances } from './tiledInstances.js';
-import { pbr } from './materials.js';
+import { TiledInstances, type InstancePart } from './tiledInstances.js';
+import { photoMaterial } from './photoMaterials.js';
+import { createFoliageTexture } from './foliageTexture.js';
+import { buildTreeGeometry } from './treeGeometry.js';
+import type { MeshData } from './villageGeometry.js';
 
 /** Height of the trunk collider at scale 1 (m). */
 export const TRUNK_COLLIDER_HEIGHT = 3;
@@ -18,43 +13,35 @@ export const TRUNK_COLLIDER_HEIGHT = 3;
 export const TRUNK_COLLIDER_HALF = 0.25;
 /** Edge length of a forest tile (m): the unit of frustum culling and shadow selection. */
 export const FOREST_TILE_SIZE = 48;
-/** Tallest tree at scale 1.3 is ~9.5 m; its shadow can reach into the shadow range from that far. */
+/** Tallest tree at scale 1.3 is ~9.6 m; its shadow can reach into the shadow range from that far. */
 const SHADOW_MARGIN = 12;
 
-/** One tree part baked to its height and painted with a vertex color (linear space). */
-function part(mesh: Mesh, lift: number, color: string): VertexData {
-  mesh.bakeTransformIntoVertices(Matrix.Translation(0, lift, 0));
-  const data = VertexData.ExtractFromMesh(mesh);
-  mesh.dispose();
-  const c = Color3.FromHexString(color).toLinearSpace();
-  const count = (data.positions?.length ?? 0) / 3;
-  const colors = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b, 1], i * 4);
-  data.colors = colors;
+function vertexData(mesh: MeshData): VertexData {
+  const data = new VertexData();
+  data.positions = mesh.positions;
+  data.normals = mesh.normals;
+  data.colors = mesh.colors;
+  data.uvs = mesh.uvs ?? null;
+  data.indices = mesh.indices;
   return data;
 }
 
 /**
- * Low-poly procedural tree with its base at y = 0: trunk and crown merged
- * into one vertex-colored geometry, so a tile costs one draw call per tree kind.
+ * Crown material: the foliage atlas with alpha test (cutout leaves, no
+ * sorting), drawn from both sides. The cards carry volume normals (away from
+ * the crown center), so both sides shade alike.
  */
-function treeGeometry(scene: Scene, kind: TreeKind): VertexData {
-  if (kind === 'conifer') {
-    const geometry = part(CreateCylinder('conifer-trunk', { height: 1.6, diameter: 0.36, tessellation: 6 }, scene), 0.8, '#5a4030');
-    geometry.merge(
-      part(CreateCylinder('conifer-crown', { height: 6, diameterTop: 0, diameterBottom: 3.2, tessellation: 7 }, scene), 4.2, '#2f5a34'),
-    );
-    return geometry;
-  }
-  const geometry = part(
-    CreateCylinder('broadleaf-trunk', { height: 2.8, diameterTop: 0.3, diameterBottom: 0.45, tessellation: 6 }, scene),
-    1.4,
-    '#6b5038',
-  );
-  geometry.merge(
-    part(CreateIcoSphere('broadleaf-crown', { radius: 2.3, radiusY: 1.9, subdivisions: 1, flat: true }, scene), 4.3, '#4f7a2e'),
-  );
-  return geometry;
+function foliageMaterial(scene: Scene): PBRMaterial {
+  const material = new PBRMaterial('tree-foliage', scene);
+  material.albedoTexture = createFoliageTexture(scene);
+  material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
+  material.alphaCutOff = 0.45;
+  material.backFaceCulling = false;
+  material.twoSidedLighting = false;
+  material.metallic = 0;
+  material.roughness = 0.8;
+  material.environmentIntensity = 0.8;
+  return material;
 }
 
 /**
@@ -72,19 +59,28 @@ export function treeMatrices(trees: readonly TreeInstance[]): Float32Array {
 }
 
 /**
- * Instanced forest split into tiles: one thin-instanced mesh per tree kind
- * per tile; only tiles near the camera cast shadows – the shadow range ends
- * at 60–120 m anyway.
+ * Instanced forest split into tiles: per tree kind and tile one thin-instanced
+ * trunk mesh (photo bark) and one crown mesh (alpha-tested foliage cards);
+ * only tiles near the camera cast shadows – the shadow range ends at
+ * 60–120 m anyway.
  */
 export class Forest extends TiledInstances<TreeInstance, TreeKind> {
   constructor(scene: Scene, trees: readonly TreeInstance[], renderQuality: RenderQuality) {
+    const foliage = foliageMaterial(scene);
+    const parts = (kind: TreeKind): InstancePart[] => {
+      const geometry = buildTreeGeometry(kind);
+      const bark = photoMaterial(scene, `tree-bark-${kind}`, kind === 'conifer' ? 'bark-conifer' : 'bark-broadleaf', { metersPerTile: 1.1 });
+      return [
+        { name: 'trunk', geometry: vertexData(geometry.trunk), material: bark },
+        { name: 'crown', geometry: vertexData(geometry.crown), material: foliage },
+      ];
+    };
     super(scene, renderQuality, {
       name: 'trees',
       items: trees,
-      kinds: { conifer: treeGeometry(scene, 'conifer'), broadleaf: treeGeometry(scene, 'broadleaf') },
+      kinds: { conifer: parts('conifer'), broadleaf: parts('broadleaf') },
       kindOf: (t) => t.kind,
       matrices: treeMatrices,
-      material: pbr(scene, 'tree', '#ffffff', 0.88),
       tileSize: FOREST_TILE_SIZE,
       shadowMargin: SHADOW_MARGIN,
     });

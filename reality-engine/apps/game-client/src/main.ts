@@ -39,6 +39,7 @@ export interface RealityDebugApi {
       vertices: number;
       bones: number;
     };
+    textures: { photoMaterials: number; normalMaps: number; armMaps: number; loading: number };
     groundCover: { enabled: boolean; patches: number; drawn: number };
     terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
   } | null;
@@ -237,6 +238,7 @@ async function boot(): Promise<void> {
       },
       biome: world.biomes.dominant(t.position.x, t.position.z),
       character: characterSnapshot(),
+      textures: world.textures(),
       cameraDistance: world.camera.camera.radius,
       terrain: {
         chunks: world.terrainChunks.chunkCount,

@@ -22,6 +22,7 @@ export { Scene } from '@babylonjs/core/scene.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
+export { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 // Thin instances: one draw call for thousands of copies (trees, rocks, …).
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';

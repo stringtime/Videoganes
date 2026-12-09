@@ -2,7 +2,7 @@ import { VertexData, type Scene } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
 import { Random } from '@reality/engine-core';
 import type { BoulderInstance } from '@reality/world-engine';
-import { pbr } from './materials.js';
+import { TINT_GAIN, photoMaterial, planarUv } from './photoMaterials.js';
 import { TiledInstances } from './tiledInstances.js';
 import type { MeshData } from './villageGeometry.js';
 
@@ -63,7 +63,8 @@ function icosphere(): { vertices: [number, number, number][]; faces: [number, nu
 /**
  * Unit boulder: a dented icosphere with flat-shaded faces, base at y = 0,
  * x/z within ±0.5 and top at y = 1 (instance matrices scale it to size).
- * Grey with slight per-face variation and a mossy tint on upward faces.
+ * Grey with slight per-face variation and a mossy tint on upward faces;
+ * planar UVs per face (unit space) for the rock photo texture.
  */
 export function rockGeometry(): MeshData {
   const rng = new Random('boulder');
@@ -87,7 +88,7 @@ export function rockGeometry(): MeshData {
 
   const stone = linear('#8a8680');
   const moss = linear('#6f7d55');
-  const mesh: MeshData = { positions: [], normals: [], colors: [], indices: [] };
+  const mesh: MeshData = { positions: [], normals: [], colors: [], indices: [], uvs: [] };
   for (const [a, b, c] of faces) {
     const p0 = unit[a]!;
     const p1 = unit[b]!;
@@ -109,6 +110,7 @@ export function rockGeometry(): MeshData {
       mesh.positions.push(p[0], p[1], p[2]);
       mesh.normals.push(n[0]!, n[1]!, n[2]!);
       mesh.colors.push(color[0]!, color[1]!, color[2]!, 1);
+      mesh.uvs!.push(...planarUv(p, n as [number, number, number]));
     }
     mesh.indices.push(base, base + 1, base + 2);
   }
@@ -141,15 +143,15 @@ export class Boulders extends TiledInstances<BoulderInstance, 'rock'> {
     const data = new VertexData();
     data.positions = geometry.positions;
     data.normals = geometry.normals;
-    data.colors = geometry.colors;
+    data.colors = geometry.colors.map((c, i) => (i % 4 === 3 ? c : c * TINT_GAIN)); // tints the normalized rock photo
+    data.uvs = geometry.uvs!;
     data.indices = geometry.indices;
     super(scene, renderQuality, {
       name: 'boulders',
       items: boulders,
-      kinds: { rock: data },
+      kinds: { rock: [{ name: 'rock', geometry: data, material: photoMaterial(scene, 'boulder', 'rock', { metersPerTile: 1.2 }) }] },
       kindOf: () => 'rock',
       matrices: boulderMatrices,
-      material: pbr(scene, 'boulder', '#ffffff', 0.95),
       tileSize: BOULDER_TILE_SIZE,
       shadowMargin: 4,
     });

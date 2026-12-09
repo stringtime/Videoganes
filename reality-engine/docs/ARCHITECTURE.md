@@ -33,7 +33,8 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
 | `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment` (Tag-Nacht: Licht, Nebel, Himmelskuppel, Sonne/Mond, gedrosselte Cubemap-Neuberechnung), `dayCycle` (Sonnen-/Mondstand, Himmelszustand je Sonnenhöhe – reine Mathematik, getestet), `skyDome` (Kuppel- und Wolkenkappen-Geometrie, Himmelsfarbe je Blickrichtung, Wolken- und Scheibentexturen – rein, getestet), `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData`, `buildTerrainChunkData`/`chunkEdgeError`/`chooseChunkLevel` (Chunks mit Detailstufen und Schürzen) | engine-core |
-| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
+| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände); Foto-Materialien (`photoMaterials`: CC0-Texturen aus `public/textures`, `planarUv`, Texturdetail je Qualitätsstufe), Baumgeometrie mit Blattkarten (`treeGeometry`, `foliageTexture`) | alle obigen |
+| `tools/textures` | implementiert | `fetch_textures.py`: lädt die CC0-Texturen von Poly Haven (MD5-geprüft), skaliert und normiert sie | – |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |

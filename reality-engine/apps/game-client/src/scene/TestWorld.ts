@@ -1,4 +1,5 @@
 import {
+  Color3,
   CreateBox,
   CreateSphere,
   Mesh,
@@ -40,7 +41,8 @@ import {
   createRenderSyncSystem,
   type BrowserRuntime,
 } from '@reality/web-runtime';
-import { createGroundMaterial, pbr } from './materials.js';
+import { pbr } from './materials.js';
+import { TINT_GAIN, applyPlanarUvs, photoMaterial, photoMaterialDetail } from './photoMaterials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
 import { GroundCover } from './groundCover.js';
 import { TerrainChunks } from './terrainChunks.js';
@@ -63,6 +65,12 @@ const VILLAGE = { center: { x: 0, z: 70 }, radius: 30, blend: 14 } as const;
 const ROAD_HALF_WIDTH = 2.5;
 /** Grass albedo × this ≈ packed dirt (#8a6a48 over the #5d7a3a grass base, linear). */
 const DIRT_TINT = [2.3, 0.74, 1.5] as const;
+/**
+ * The tints below were tuned against a grass-colored ground texture of about
+ * #5d7a3a; the ground photo texture is neutral (mean linear luminance
+ * TINT_MEAN), so the vertex tint carries that base color.
+ */
+const GROUND_BASE = [0.1095, 0.1946, 0.0423].map((c) => c * TINT_GAIN) as [number, number, number];
 
 /** 0 … 1: how much of a dirt path lies at (x, z) — road, village streets, plaza (1 m soft edge). */
 function pathWeight(x: number, z: number, village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>): number {
@@ -106,9 +114,9 @@ function terrainTint(
   ] as const;
   const dirt = pathWeight(x, z, village);
   return [
-    base[0] + (DIRT_TINT[0] - base[0]) * dirt,
-    base[1] + (DIRT_TINT[1] - base[1]) * dirt,
-    base[2] + (DIRT_TINT[2] - base[2]) * dirt,
+    (base[0] + (DIRT_TINT[0] - base[0]) * dirt) * GROUND_BASE[0],
+    (base[1] + (DIRT_TINT[1] - base[1]) * dirt) * GROUND_BASE[1],
+    (base[2] + (DIRT_TINT[2] - base[2]) * dirt) * GROUND_BASE[2],
   ];
 }
 
@@ -140,6 +148,8 @@ export interface TestWorld {
   look(): number;
   /** Switch the player to the next look (new DNA from the next seed). */
   nextLook(): void;
+  /** Photo materials, how many draw normal / ARM maps on the current tier, and scene textures still loading. */
+  textures(): { photoMaterials: number; normalMaps: number; armMaps: number; loading: number };
   dispose(): void;
 }
 
@@ -199,7 +209,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   });
   scene.activeCamera = camera.camera;
   const renderQuality = new RenderQuality(runtime.engine, scene, camera.camera, environment.sun);
-  runtime.setQualityApplier((tier) => renderQuality.apply(tier));
+  runtime.setQualityApplier((tier) => {
+    renderQuality.apply(tier);
+    photoMaterialDetail(scene).apply(tier);
+  });
 
   // --- Ground: chunked render mesh of the same height field (LOD by distance) ---
   // Front-to-back opaque order; terrain and sky last (they hide the least).
@@ -209,7 +222,13 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   const terrainChunks = new TerrainChunks(
     scene,
     terrain,
-    createGroundMaterial(scene, rng.fork('ground'), DEFAULT_TERRAIN.size / 4),
+    photoMaterial(scene, 'ground', 'ground', {
+      metersPerTile: 3,
+      metersPerUvUnit: DEFAULT_TERRAIN.size, // terrain UVs run 0 … 1 across the whole field
+      environmentIntensity: 0.6,
+      roughness: 0.95,
+      large: true,
+    }),
     renderOrder,
     (h, n, x, z) => terrainTint(h, n, x, z, village, biomes),
   );
@@ -236,13 +255,15 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   };
 
   // Stone circle: a ring of pillars around the spawn.
-  const stone = pbr(scene, 'stone', '#9a958c', 0.82);
+  const stone = photoMaterial(scene, 'stone', 'rock', { metersPerTile: 2 });
+  stone.albedoColor = Color3.FromHexString('#9a958c').toLinearSpace().scale(TINT_GAIN);
   const pillarCount = 10;
   for (let i = 0; i < pillarCount; i++) {
     const angle = (i / pillarCount) * Math.PI * 2;
     const height = 3 + rng.range(0, 2.5);
     const size = new Vector3(1.2, height, 1.2);
     const pillar = CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
+    applyPlanarUvs(pillar);
     pillar.material = stone;
     const px = Math.sin(angle) * 14;
     const pz = Math.cos(angle) * 14;
@@ -250,14 +271,17 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   }
 
   // Gate (two posts + lintel) north of the spawn.
-  const gateMat = pbr(scene, 'gate', '#6e5a48', 0.7);
+  const gateMat = photoMaterial(scene, 'gate', 'wood', { metersPerTile: 1.6 });
+  gateMat.albedoColor = new Color3(1.3, 1.2, 1.1);
   const gateBase = Math.min(baseHeight(-2.5, 24, 0.4), baseHeight(2.5, 24, 0.4));
   for (const x of [-2.5, 2.5]) {
     const post = CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
+    applyPlanarUvs(post);
     post.material = gateMat;
     addStaticBox(post, new Vector3(x, gateBase + 2.25, 24), new Vector3(0.8, 4.5, 0.8));
   }
   const lintel = CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
+  applyPlanarUvs(lintel);
   lintel.material = gateMat;
   lintel.position.set(0, gateBase + 4.85, 24);
   lintel.receiveShadows = true;
@@ -265,8 +289,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   lintel.freezeWorldMatrix();
 
   // Crates: one source mesh, GPU instances for the rest (instanced rendering).
-  const crateMat = pbr(scene, 'crate', '#a0703d', 0.65);
+  const crateMat = photoMaterial(scene, 'crate', 'wood', { metersPerTile: 1.2 });
+  crateMat.albedoColor = new Color3(2.2, 1.7, 1.25); // lighter, warmer wood than the weathered planks
   const crateSource = CreateBox('crate', { size: 1.2 }, scene);
+  applyPlanarUvs(crateSource);
   crateSource.material = crateMat;
   crateSource.receiveShadows = true;
   renderQuality.addShadowCaster(crateSource);
@@ -358,9 +384,10 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     staticColliders++;
   }
 
-  // Village: one vertex-colored mesh (one draw call) + a box collider per house and the well.
-  const villageMesh = createVillage(scene, village);
-  renderQuality.addShadowCaster(villageMesh);
+  // Village: one mesh per surface material (all houses together) + a box collider per house and the well.
+  for (const mesh of createVillage(scene, village)) {
+    if (!mesh.name.endsWith('water') && !mesh.name.endsWith('glass')) renderQuality.addShadowCaster(mesh);
+  }
   for (const house of village.houses) {
     const b = houseBounds(house);
     const e = world.createEntity();
@@ -484,6 +511,15 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     playerBody: () => world.require(player, CharacterBodyC),
     character: () => character,
     look: () => look,
+    textures: () => {
+      const detail = photoMaterialDetail(scene);
+      return {
+        photoMaterials: detail.materialCount,
+        normalMaps: detail.normalMapCount,
+        armMaps: detail.armMapCount,
+        loading: scene.textures.filter((t) => !t.isReady()).length,
+      };
+    },
     nextLook: () => {
       character.dispose();
       look++;
