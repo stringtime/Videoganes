@@ -58,6 +58,7 @@ import {
   RenderNodeC,
   RenderOrder,
   RenderQuality,
+  TouchControls,
   createRenderSyncSystem,
   lookCurve,
   wrapAngle,
@@ -89,25 +90,29 @@ const BINDINGS = {
   back: ['KeyS'],
   left: ['KeyA'],
   right: ['KeyD'],
-  run: ['ShiftLeft', 'ShiftRight'],
+  run: ['ShiftLeft', 'ShiftRight', 'TouchRun'],
   lookLeft: ['ArrowLeft'],
   lookRight: ['ArrowRight'],
   lookUp: ['ArrowUp'],
   lookDown: ['ArrowDown'],
-  hold: ['KeyQ', 'Pad:Y'],
-  focus: ['KeyE', 'Pad:LB'],
-  revive: ['KeyF', 'Pad:B'],
-  grenade: ['KeyG', 'Pad:RB'],
-  reload: ['KeyR', 'Pad:X'],
+  hold: ['KeyQ', 'Pad:Y', 'TouchHold'],
+  focus: ['KeyE', 'Pad:LB', 'TouchFocus'],
+  revive: ['KeyF', 'Pad:B', 'TouchRevive'],
+  grenade: ['KeyG', 'Pad:RB', 'TouchGrenade'],
+  reload: ['KeyR', 'Pad:X', 'TouchReload'],
   pause: ['KeyP', 'Pad:Start'],
-  fire: ['Pad:RT'],
+  fire: ['Pad:RT', 'TouchFire'],
   sprint: ['Pad:L3'],
 } as const;
 
 const KEYS_HELP = [
   'Tastatur: WASD bewegen · Shift sprinten · Maus zielen · Linksklick feuern · Rechtsklick/G Granate · R nachladen · Q Position halten/folgen · E Feuer auf Ziel · F Kamerad wiederbeleben · P Pause · M Musik · F3 Leistungsdaten · F4 Grafikstufe',
   'Controller: linker Stick bewegen (L3 sprinten) · rechter Stick zielen · RT feuern · RB Granate · X nachladen · Y halten/folgen · LB Feuer auf Ziel · B wiederbeleben · Start Pause',
+  'Touch (Tablet/Handy): Stick links bewegen (ganz ausgelenkt = sprinten) · rechts wischen zum Zielen · Feuer halten und dabei ziehen = schießen und zielen · Knöpfe für Granate, Nachladen, Halten, Ziel, Beleben',
 ].join('\n');
+
+/** Touch look: radians of turn per screen width of finger travel (horizontal), less vertically. */
+const TOUCH_TURN_PER_WIDTH = 2.4;
 
 const PLAYER_SPEED = { walk: 6, run: 9 };
 const MAG_SIZE = 30;
@@ -200,6 +205,7 @@ export interface GameSnapshot {
   captive: boolean;
   music: { theme: string; level: number; enabled: boolean };
   gamepad: { connected: boolean; active: boolean };
+  touch: { mode: boolean };
   effects: { ssao: boolean; sunShafts: boolean; filmic: boolean };
   /** World diagnostics: static meshes, trees, ground-cover clumps, height span of the valley (0 on flat maps). */
   terrain: { meshes: number; trees: number; groundCover: number; minHeight: number; maxHeight: number; sky: string };
@@ -236,6 +242,9 @@ export class KohorteGame {
   private readonly actions = new ActionMap(BINDINGS);
   private readonly keyboard: KeyboardInput;
   private readonly pad: GamepadInput;
+  private readonly touch: TouchControls;
+  /** A touch screen is the main input (tablet, phone): no pointer lock, on-screen controls. */
+  private touchMode = false;
   private readonly rng: Random;
   private readonly templates: Record<EnemyKind | SquadKey, ModelTemplate>;
   private readonly controller = new AbortController();
@@ -374,6 +383,7 @@ export class KohorteGame {
     this.keyboard = new KeyboardInput(this.actions, window, new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'KeyF', 'KeyG', 'KeyR']));
     this.pad = new GamepadInput(this.actions);
     const signal = this.controller.signal;
+    this.touch = this.createTouchControls(canvas);
     window.addEventListener(
       'keydown',
       (event) => {
@@ -539,6 +549,7 @@ export class KohorteGame {
     this.overlay.hide();
     this.hud.show(true);
     document.body.classList.add('play');
+    this.touch.reset();
     this.actions.releaseAll();
     this.state = 'play';
     this.runtime.core.clock.reset();
@@ -546,7 +557,55 @@ export class KohorteGame {
     void this.lockPointer();
   }
 
+  /**
+   * On-screen controls from the engine (`TouchControls`): stick left, action
+   * buttons right, drag anywhere else to aim. Shown while playing once a touch
+   * screen is the main input (`pointer: coarse`) or the first finger touches.
+   */
+  private createTouchControls(canvas: HTMLCanvasElement): TouchControls {
+    const touch = new TouchControls(this.actions, document.body, { jump: false, radius: 60, runThreshold: 0.95 });
+    touch.addActionButton('Feuer', 'TouchFire', { className: 'fire', look: true });
+    touch.addActionButton('Laden', 'TouchReload', { className: 'reload' });
+    touch.addActionButton('Granate', 'TouchGrenade', { className: 'grenade' });
+    touch.addActionButton('Beleben', 'TouchRevive', { className: 'revive' });
+    touch.addActionButton('Halten', 'TouchHold', { className: 'hold' });
+    touch.addActionButton('Ziel', 'TouchFocus', { className: 'focus' });
+    touch.addButton('Pause', () => this.pause());
+    const music = touch.addButton('Musik', () => {
+      this.toggleMusic();
+      music.classList.toggle('off', !this.music.enabled);
+    });
+    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    const fullscreenAllowed = document.fullscreenEnabled || (document as Document & { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled;
+    if (fullscreenAllowed) {
+      touch.addButton('Vollbild', () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else if (root.requestFullscreen) void root.requestFullscreen().catch(() => undefined);
+        else root.webkitRequestFullscreen?.();
+      });
+    }
+    touch.onLook((dx, dy) => {
+      if (this.state !== 'play') return;
+      const width = Math.max(320, canvas.clientWidth);
+      const slow = this.enemyUnderCrosshair() ? 0.6 : 1;
+      const turn = (TOUCH_TURN_PER_WIDTH / width) * slow;
+      this.camera.look((dx * turn) / this.camera.sensitivity, (dy * turn * 0.8) / this.camera.sensitivity);
+    });
+    const enable = (): void => {
+      if (this.touchMode) return;
+      this.touchMode = true;
+      document.body.classList.add('touch');
+      this.camera.releaseLock();
+    };
+    if (globalThis.matchMedia?.('(pointer: coarse)').matches) enable();
+    window.addEventListener('touchstart', enable, { signal: this.controller.signal, passive: true });
+    // Safari: no pinch zoom of the page while playing.
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { signal: this.controller.signal });
+    return touch;
+  }
+
   private async lockPointer(): Promise<void> {
+    if (this.touchMode) return;
     const granted = await this.camera.requestLock();
     // Without pointer lock (embedded frames, automation) the mouse steers while over the canvas.
     if (!granted) this.camera.freeLook = true;
@@ -556,6 +615,7 @@ export class KohorteGame {
     if (this.state !== 'play') return;
     this.state = 'pause';
     this.mouseFiring = false;
+    this.touch.reset();
     this.actions.releaseAll();
     this.camera.releaseLock();
     document.body.classList.remove('play');
@@ -573,6 +633,7 @@ export class KohorteGame {
   private resume(): void {
     this.overlay.hide();
     document.body.classList.add('play');
+    this.touch.reset();
     this.actions.releaseAll();
     this.state = 'play';
     this.runtime.core.clock.reset();
@@ -587,6 +648,8 @@ export class KohorteGame {
   private endScreen(kind: 'over' | 'win'): void {
     this.state = kind;
     this.mouseFiring = false;
+    this.touch.reset();
+    this.actions.releaseAll();
     this.camera.releaseLock();
     document.body.classList.remove('play');
     this.hud.show(false);
@@ -922,8 +985,8 @@ export class KohorteGame {
     }
     if (!p.health.down) {
       const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
-      p.intent.moveX = clamp1(a.axis('left', 'right') + this.pad.move.x);
-      p.intent.moveZ = clamp1(a.axis('back', 'forward') + this.pad.move.y);
+      p.intent.moveX = clamp1(a.axis('left', 'right', 'TouchStickX') + this.pad.move.x);
+      p.intent.moveZ = clamp1(a.axis('back', 'forward', 'TouchStickY') + this.pad.move.y);
       // L3 latches sprint until the stick is released.
       if (a.wasTriggered('sprint')) this.padSprint = true;
       if (Math.hypot(this.pad.move.x, this.pad.move.y) < 0.3) this.padSprint = false;
@@ -1664,7 +1727,7 @@ export class KohorteGame {
 
     this.damageFlash -= dt;
     this.hitMarker -= dt;
-    this.hud.tick(dt, p.health.down ? 0.6 : Math.max(0, Math.min(0.45, this.damageFlash * 1.2)), this.hitMarker > 0, !this.camera.locked && !this.camera.freeLook && !this.padActive);
+    this.hud.tick(dt, p.health.down ? 0.6 : Math.max(0, Math.min(0.45, this.damageFlash * 1.2)), this.hitMarker > 0, !this.camera.locked && !this.camera.freeLook && !this.padActive && !this.touchMode);
   }
 
   // ---------------------------------------------------------------- debug / tests
@@ -1681,6 +1744,7 @@ export class KohorteGame {
       captive: this.captive !== null,
       music: { theme: this.music.currentTheme, level: this.music.level, enabled: this.music.enabled },
       gamepad: { connected: this.pad.connected, active: this.padActive },
+      touch: { mode: this.touchMode },
       effects: this.renderQuality.effects,
       terrain: this.terrainStats(),
       objectiveIndex: this.objectiveIndex,
@@ -1762,6 +1826,7 @@ export class KohorteGame {
     this.controller.abort();
     this.keyboard.dispose();
     this.pad.dispose();
+    this.touch.dispose();
     this.music.dispose();
     this.sfx.dispose();
     this.fx.dispose();

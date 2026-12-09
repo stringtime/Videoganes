@@ -400,3 +400,72 @@ test.describe('Kohorte Neun II – campaign, music and controller', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('Kohorte Neun II – touch (tablet)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 1180, height: 820 } });
+
+  test('stick moves, dragging aims, fire and grenade buttons work, pause from the toolbar', async ({ page }, testInfo) => {
+    const errors = await openGame(page);
+    await page.locator('#start-mission').tap();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play');
+    const start = await snapshot(page);
+    expect(start.touch.mode).toBe(true);
+    expect(start.pointerLocked).toBe(false);
+    const stick = page.locator('.reality-touch-stick');
+    const fire = page.locator('.reality-touch-action.fire');
+    const look = page.locator('.reality-touch-look');
+    await expect(stick).toBeVisible();
+    await expect(fire).toBeVisible();
+    await expect(page.locator('#hint')).toBeHidden();
+    await shot(page, testInfo, 'touch-hud');
+
+    const ptr = (target: typeof stick, type: string, id: number, x: number, y: number) =>
+      target.dispatchEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true });
+
+    // Stick forward: the player walks along the view direction.
+    const sb = (await stick.boundingBox())!;
+    const [sx, sy] = [sb.x + sb.width / 2, sb.y + sb.height / 2];
+    await ptr(stick, 'pointerdown', 1, sx, sy);
+    await ptr(stick, 'pointermove', 1, sx, sy - 50);
+    await frames(page, 40);
+    await ptr(stick, 'pointerup', 1, sx, sy - 50);
+    const walked = await snapshot(page);
+    const dist = Math.hypot(walked.player.x - start.player.x, walked.player.z - start.player.z);
+    expect(dist).toBeGreaterThan(1);
+    const heading = Math.atan2(walked.player.x - start.player.x, walked.player.z - start.player.z);
+    expect(Math.abs(Math.atan2(Math.sin(heading - start.cameraYaw), Math.cos(heading - start.cameraYaw)))).toBeLessThan(0.3);
+
+    // Drag on free screen space: the view turns right.
+    await ptr(look, 'pointerdown', 2, 700, 400);
+    for (let k = 1; k <= 5; k++) await ptr(look, 'pointermove', 2, 700 + k * 30, 400);
+    await ptr(look, 'pointerup', 2, 850, 400);
+    const turned = await snapshot(page);
+    const dyaw = Math.atan2(Math.sin(turned.cameraYaw - walked.cameraYaw), Math.cos(turned.cameraYaw - walked.cameraYaw));
+    expect(dyaw).toBeGreaterThan(0.1);
+
+    // Hold fire (and slide the thumb to aim at the same time): ammo drops, the view turns.
+    const fb = (await fire.boundingBox())!;
+    const [fx, fy] = [fb.x + fb.width / 2, fb.y + fb.height / 2];
+    await ptr(fire, 'pointerdown', 3, fx, fy);
+    for (let k = 1; k <= 4; k++) await ptr(fire, 'pointermove', 3, fx - k * 20, fy);
+    await frames(page, 20);
+    await ptr(fire, 'pointerup', 3, fx - 80, fy);
+    const fired = await snapshot(page);
+    expect(fired.player.ammo).toBeLessThan(start.player.ammo);
+    expect(Math.atan2(Math.sin(fired.cameraYaw - turned.cameraYaw), Math.cos(fired.cameraYaw - turned.cameraYaw))).toBeLessThan(-0.05);
+
+    const grenade = page.locator('.reality-touch-action.grenade');
+    await grenade.dispatchEvent('pointerdown', { pointerId: 4, pointerType: 'touch', bubbles: true });
+    await frames(page, 4);
+    await grenade.dispatchEvent('pointerup', { pointerId: 4, pointerType: 'touch', bubbles: true });
+    await page.waitForFunction((g) => (window.__KOHORTE__?.snapshot()?.player.grenades ?? g) < g, fired.player.grenades);
+
+    await page.locator('.reality-touch-tool', { hasText: 'Pause' }).tap();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'pause');
+    await expect(stick).toBeHidden();
+    await page.locator('#resume').tap();
+    await page.waitForFunction(() => window.__KOHORTE__?.snapshot()?.state === 'play');
+    await expect(stick).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});

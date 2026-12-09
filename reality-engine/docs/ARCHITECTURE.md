@@ -132,7 +132,7 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 `ActionMap` (engine-core) bildet physische Tasten und analoge Achsen (`KeyboardEvent.code`, layoutunabhängig – WASD funktioniert
 auch auf QWERTZ/AZERTY) auf benannte Aktionen ab. Der Spieler-Input wird im Fixed-Step zu einem
 `MoveIntent` übersetzt. Auf Touch-Geräten liefert `TouchControls` (web-runtime) einen virtuellen Stick
-(analoge Achse, Vollausschlag = Rennen) und eine Sprung-Taste; Tastatur und Touch speisen dieselben Aktionen.
+(analoge Achse, Vollausschlag = Rennen), eine abschaltbare Sprung-Taste, Halte-Knöpfe (`addActionButton`) und für Ego-Spiele eine Wischfläche zum Zielen (`onLook`); Tastatur und Touch speisen dieselben Aktionen.
 **Dieser Intent ist später genau das, was an den autoritativen Server geschickt wird.**
 
 ## 5. Gemeinsame Spiellogik (`shared-game-logic`)
@@ -181,7 +181,7 @@ Zeigt, dass ein komplettes Spiel nur aus den Engine-Paketen gebaut werden kann:
 - **Grafikstufen (`RenderQuality`):** ab „medium“ Bloom, Filmlook (Korn, Schärfen, leichte chromatische Aberration)
   und volumetrische Sonnenstrahlen (nur der Lichtpass in reduzierter Auflösung); ab „high“ zusätzlich SSAO.
   Alle Canvas-Texturen erhalten abgeleitete Normal Maps, damit Risse, Planken und Platten Relief zeigen.
-- **Eingabe:** Tastatur und Controller melden Tasten an dieselbe `ActionMap` (`KeyR`, `Pad:X`, …);
+- **Eingabe:** Tastatur, Controller und Touch-Knöpfe (`TouchControls`: `TouchFire`, `TouchReload`, …, Stick als `TouchStickX/Y`) melden an dieselbe `ActionMap` (`KeyR`, `Pad:X`, …);
   Sticks werden analog gelesen.
 
 ## 6. Geplante Architektur (noch nicht implementiert)

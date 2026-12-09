@@ -126,6 +126,7 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 | Kohorte Neun II: Missionen 2 und 3 (Bunker mit Türen, Lager mit Rettung), Treffer-Aufblitzen, adaptive Musik, `GamepadInput` | ✅ (im Browser getestet, Controller mit simuliertem Gamepad) |
 | Kohorte Neun II auf die Engine-Version aus Phase 2/3 gehoben: Babylon nur noch über die Fassade `@reality/web-runtime/babylon` (Bundle 7,0 → 2,25 MB, CDN-Variante wie beim Game-Client), Himmel aus `DaylightEnvironment` (Kuppel, Wolken, Sonne je Tageszeit) für alle drei Missionen, Front-to-Back-Reihenfolge (`RenderOrder`) | ✅ (im Browser getestet) |
 | Mission 1 neu gebaut: Dschungeltal als Höhenfeld (`terrain-engine`: `HeightField`, `buildTerrainMeshData`) mit Hügelboden, Bergkämmen als Kartenrand und eingeebneten Terrassen unter Ruinen, Zielen und Spawn; ~1 500 Bäume (Kämme per `scatterPoints` aus der `world-engine`, in 48-m-Kacheln, Schatten nur am Tal); Farne und Gras per `scatterPoints` in 24-m-Kacheln, Dichte nach Stufe; Spielfiguren, Geschosse, Granaten, Kamera, Marker und Shuttle folgen der Bodenhöhe | ✅ (im Browser getestet) |
+| Touch-Steuerung für Tablet/Handy: `TouchControls` der Engine um Halte-Knöpfe (`addActionButton`, optional mit Zielen beim Ziehen), Blick-Wischfläche (`onLook`) und abschaltbaren Sprung-Knopf erweitert; Kohorte: Stick links (voll ausgelenkt = sprinten), Feuer/Laden/Granate/Beleben/Halten/Ziel rechts, Wischen zum Zielen (leicht gebremst über Gegnern), Pause/Musik/Vollbild oben; ohne Pointer Lock; HUD rückt im Touch-Modus nach oben | ✅ (im Browser mit Touch-Emulation getestet; echtes iPad steht aus) |
 
 **Kohorte Neun II – bekannte Grenzen Mission 1:** Sichtlinien der KI ignorieren Geländehügel (nur Wände und Bäume
 verdecken; der Talboden schwankt nur um wenige Meter); das Gelände ist ein einziges Mesh ohne Detailstufen
@@ -134,7 +135,7 @@ Mission für die aktuelle Stufe erzeugt, nicht um die Kamera nachgeladen; Kosten
 
 **Kohorte Neun II – nächste Schritte:** Mission 1 auf echter Hardware messen (F3/F4); Missionen 2 und 3 ebenfalls auf
 Gelände/Weltplanung umstellen; Figuren aus der Character Engine (Skelett, Laufzyklen) statt Primitiv-Modellen;
-Touch-Steuerung; Lautstärkeregler und Einstellungen speichern; Spielstand (freigeschaltete Missionen) speichern.
+Touch-Steuerung auf echtem iPad abstimmen (Empfindlichkeit, Knopfgrößen); Lautstärkeregler und Einstellungen speichern; Spielstand (freigeschaltete Missionen) speichern.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)
 

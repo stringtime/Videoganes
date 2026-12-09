@@ -69,7 +69,12 @@ export { GamepadInput } from './GamepadInput.js';
 export { PAD_BUTTONS, lookCurve, padControl, radialDeadzone, triggerPressed, type PadButton, type Stick } from './gamepadMath.js';
 export { createNormalMap } from './ProceduralTextures.js';
 export { heightToNormal } from './normalMap.js';
-export { TouchControls, type TouchControlsOptions } from './TouchControls.js';
+export {
+  TouchControls,
+  type TouchActionButtonOptions,
+  type TouchControlsOptions,
+  type TouchLookListener,
+} from './TouchControls.js';
 export { stickVector } from './touchMath.js';
 export {
   buildSkyCubeFaces,
