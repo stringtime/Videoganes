@@ -28,6 +28,7 @@ declare global {
         boulders: number;
         time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
         biome: string;
+        character: { look: number; height: number; state: 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land'; weights: Record<string, number>; phase: number; vertices: number; bones: number };
         groundCover: { enabled: boolean; patches: number; drawn: number };
         terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
       } | null;

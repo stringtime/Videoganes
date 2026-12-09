@@ -26,6 +26,9 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+      '@reality/character-engine':
+        specifier: workspace:*
+        version: link:../../packages/character-engine
       '@reality/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
@@ -45,6 +48,12 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)
+
+  packages/character-engine:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
 
   packages/engine-core: {}
 

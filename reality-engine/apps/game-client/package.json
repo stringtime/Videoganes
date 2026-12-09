@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.1",
+    "@reality/character-engine": "workspace:*",
     "@reality/engine-core": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
     "@reality/terrain-engine": "workspace:*",

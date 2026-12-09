@@ -42,7 +42,11 @@ export { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilde
 export { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';
 
 // Math
-export { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+export { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+
+// Skeletal animation (GPU skinning)
+export { Skeleton } from '@babylonjs/core/Bones/skeleton.js';
+export { Bone } from '@babylonjs/core/Bones/bone.js';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 
 // Cameras

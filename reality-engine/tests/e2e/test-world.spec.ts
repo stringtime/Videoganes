@@ -37,6 +37,7 @@ type Snapshot = {
   boulders: number;
   time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
   biome: string;
+  character: { look: number; height: number; state: 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land'; weights: Record<string, number>; phase: number; vertices: number; bones: number };
   groundCover: { enabled: boolean; patches: number; drawn: number };
   terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
 };
@@ -147,6 +148,52 @@ test.describe('Milestone 1 – test world', () => {
     expect((await snapshot(page)).player.y).toBe(0);
 
     await page.screenshot({ path: testInfo.outputPath('after-movement.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('character: skinned figure animates idle → walk → run → jump → idle, K switches the Character DNA', async ({ page }, testInfo) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&stats=1');
+    await page.locator('#render-canvas').focus();
+    const start = await snapshot(page);
+    expect(start.character).toMatchObject({ look: 0, state: 'idle', bones: 17 });
+    expect(start.character.vertices).toBeGreaterThan(400);
+    expect(start.character.height).toBeGreaterThan(1.5);
+    expect(start.character.height).toBeLessThan(2.0);
+
+    // Walking: the walk state takes over and the gait phase advances with distance.
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.character.state === 'walk');
+    const phase0 = (await snapshot(page)).character.phase;
+    await page.waitForFunction((p) => {
+      const c = window.__REALITY__?.snapshot()?.character;
+      return c !== undefined && c.phase !== p && c.weights['walk']! > 0.99;
+    }, phase0);
+
+    // Running with Shift, then stopping returns to idle.
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.character.state === 'run');
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.up('KeyD');
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.character.state === 'idle');
+
+    // Jump: airborne state while off the ground, idle again after landing.
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => {
+      const s = window.__REALITY__?.snapshot();
+      return s != null && !s.player.grounded && (s.character.state === 'jump' || s.character.state === 'fall');
+    });
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.player.grounded === true);
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.character.state === 'idle');
+
+    // K rebuilds the figure from the next DNA seed.
+    await page.keyboard.press('KeyK');
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.character.look === 1);
+    const next = (await snapshot(page)).character;
+    expect(next.bones).toBe(17);
+    expect(next.height).not.toBe(start.character.height);
+    await expect(page.locator('.reality-perf-overlay')).toContainText('#1 ·');
+
+    await page.screenshot({ path: testInfo.outputPath('character.png') });
     expect(errors).toEqual([]);
   });
 

@@ -1,7 +1,5 @@
 import {
-  Color3,
   CreateBox,
-  CreateCapsule,
   CreateSphere,
   Mesh,
   TransformNode,
@@ -48,6 +46,8 @@ import { GroundCover } from './groundCover.js';
 import { TerrainChunks } from './terrainChunks.js';
 import { Boulders, boulderCollider } from './boulders.js';
 import { createVillage } from './village.js';
+import { CharacterView } from './character.js';
+import { dnaFromSeed } from '@reality/character-engine';
 import {
   TOUCH_STICK_X,
   TOUCH_STICK_Y,
@@ -134,15 +134,24 @@ export interface TestWorld {
   staticColliders: number;
   playerTransform(): Readonly<Transform>;
   playerBody(): Readonly<CharacterBody>;
+  /** The player's animated body (replaced by `nextLook`). */
+  character(): CharacterView;
+  /** Seed number of the player's look (Character DNA). */
+  look(): number;
+  /** Switch the player to the next look (new DNA from the next seed). */
+  nextLook(): void;
   dispose(): void;
 }
+
+/** DNA seed of look number `n`: the same number always gives the same character. */
+export const lookSeed = (n: number): string => `look-${n}`;
 
 /**
  * Milestone 1 test scene: a walkable, lit, shadowed area with static
  * obstacles and a controllable character. Layout is generated from `seed`
  * and therefore reproducible.
  */
-export function createTestWorld(runtime: BrowserRuntime, seed: string, startHours = 10): TestWorld {
+export function createTestWorld(runtime: BrowserRuntime, seed: string, startHours = 10, startLook = 0): TestWorld {
   const { scene, core, canvas } = runtime;
   const world = core.world;
   const rng = new Random(seed);
@@ -383,19 +392,16 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
 
   // --- Player ---------------------------------------------------------------
   const playerNode = new TransformNode('player', scene);
-  const body = CreateCapsule('player-body', { height: 1.8, radius: 0.4, tessellation: 20 }, scene);
-  body.parent = playerNode;
-  body.position.y = 0.9;
-  const playerMat = pbr(scene, 'player', '#2f6fd6', 0.45, 0.1);
-  body.material = playerMat;
-  const visor = CreateBox('player-visor', { width: 0.5, height: 0.18, depth: 0.2 }, scene);
-  visor.parent = playerNode;
-  visor.position.set(0, 1.5, 0.33);
-  const visorMat = pbr(scene, 'visor', '#101418', 0.15, 0.8);
-  visorMat.emissiveColor = new Color3(0.1, 0.55, 1);
-  visor.material = visorMat;
-  renderQuality.addShadowCaster(body);
-  renderQuality.addShadowCaster(visor);
+  // Low-poly body from the Character DNA, animated by the locomotion state machine.
+  const characterMaterial = pbr(scene, 'characters', '#ffffff', 0.8);
+  let look = startLook;
+  const createCharacter = (): CharacterView => {
+    const view = new CharacterView(scene, dnaFromSeed(lookSeed(look)), 'player', characterMaterial);
+    view.root.parent = playerNode;
+    renderQuality.addShadowCaster(view.mesh);
+    return view;
+  };
+  let character = createCharacter();
 
   const player = world.createEntity();
   const spawn = createTransform(0, 0, 0, 0);
@@ -423,6 +429,17 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
       }),
     )
     .addFrameSystem(createRenderSyncSystem())
+    .addFrameSystem({
+      // Animation follows what the simulation did: speed, vertical speed, ground contact.
+      name: 'character-animation',
+      update: ({ dt }) => {
+        const body = world.require(player, CharacterBodyC);
+        character.update(
+          { speed: Math.hypot(body.velocity.x, body.velocity.z), verticalSpeed: body.velocity.y, grounded: body.grounded },
+          dt,
+        );
+      },
+    })
     .addFrameSystem({
       name: 'camera-follow',
       update: ({ dt }) => camera.follow(playerNode.position, dt),
@@ -465,7 +482,15 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     staticColliders,
     playerTransform: () => world.require(player, TransformC),
     playerBody: () => world.require(player, CharacterBodyC),
+    character: () => character,
+    look: () => look,
+    nextLook: () => {
+      character.dispose();
+      look++;
+      character = createCharacter();
+    },
     dispose: () => {
+      character.dispose();
       keyboard.dispose();
       touch.dispose();
       forest.dispose();
