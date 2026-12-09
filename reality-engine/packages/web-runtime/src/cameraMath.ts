@@ -39,6 +39,34 @@ export function clampBetaAboveGround(
   return result;
 }
 
+/**
+ * Distance along a ray (from the look-at target toward the camera) at which it
+ * comes closer than `clearance` to the ground, or null within `maxDistance`.
+ * Samples every `step` meters and interpolates between the last two samples.
+ */
+export function groundRayDistance(
+  origin: { x: number; y: number; z: number },
+  direction: { x: number; y: number; z: number },
+  maxDistance: number,
+  groundHeight: (x: number, z: number) => number,
+  clearance: number,
+  step = 0.25,
+): number | null {
+  const gap = (t: number): number =>
+    origin.y + direction.y * t - groundHeight(origin.x + direction.x * t, origin.z + direction.z * t) - clearance;
+  let previousT = 0;
+  let previousGap = gap(0);
+  if (previousGap < 0) return 0;
+  for (let t = step; ; t += step) {
+    const at = Math.min(t, maxDistance);
+    const g = gap(at);
+    if (g < 0) return previousT + (at - previousT) * (previousGap / (previousGap - g));
+    if (at >= maxDistance) return null;
+    previousT = at;
+    previousGap = g;
+  }
+}
+
 export interface CameraRadiusOptions {
   /** Distance kept in front of an obstacle. Default 0.3 m. */
   margin?: number;

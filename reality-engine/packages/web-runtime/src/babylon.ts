@@ -64,6 +64,7 @@ export { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
 export { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
+export { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 
 // Environment (CPU-generated cube map, GGX-prefiltered once on the GPU)
 export { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';

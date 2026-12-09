@@ -1,6 +1,9 @@
 import { ArcRotateCamera, Vector3, type Scene } from './babylon.js';
 import type { Vec3 } from '@reality/engine-core';
-import { arcAlphaToYaw, arcOffset, clampBetaAboveGround, nextCameraRadius, yawToArcAlpha } from './cameraMath.js';
+import { arcAlphaToYaw, arcOffset, clampBetaAboveGround, groundRayDistance, nextCameraRadius, yawToArcAlpha } from './cameraMath.js';
+
+/** Pitch (beta) at which the camera is level with its target; beyond it the player looks up. */
+const LEVEL_BETA = Math.PI / 2;
 
 export interface ThirdPersonCameraOptions {
   /** Height above the followed position the camera looks at. */
@@ -21,6 +24,12 @@ export interface ThirdPersonCameraOptions {
    * the camera, in meters, or null. The camera then moves in front of it.
    */
   obstacleDistance?: (origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number) => number | null;
+  /**
+   * Largest pitch (beta, radians from straight above). Above π/2 the camera
+   * dips below its target to look up at the sky; with `groundHeight` set it
+   * then moves closer to the player instead of into the ground. Default 1.85.
+   */
+  maxBeta?: number;
 }
 
 /** Orbit camera that follows a position. Mouse/touch drag rotates, wheel/pinch zooms. */
@@ -57,10 +66,11 @@ export class ThirdPersonCamera {
     this.obstacleDistance = options.obstacleDistance;
     // With obstacles the camera may come closer than the zoom limit; the zoom
     // limit is then enforced on the preferred radius instead.
-    camera.lowerRadiusLimit = this.obstacleDistance ? 0.5 : this.minDistance;
+    camera.lowerRadiusLimit = this.obstacleDistance || this.groundHeight ? 0.5 : this.minDistance;
     camera.upperRadiusLimit = options.maxDistance ?? 24;
     camera.lowerBetaLimit = 0.25;
-    camera.upperBetaLimit = 1.48; // just above the horizon, never below the ground
+    // Below the target's level only with ground information (the camera then closes in).
+    camera.upperBetaLimit = this.groundHeight ? (options.maxBeta ?? 1.85) : 1.48;
     camera.wheelDeltaPercentage = 0.01;
     camera.pinchDeltaPercentage = 0.004;
     camera.panningSensibility = 0; // no panning: the camera always follows the player
@@ -99,14 +109,19 @@ export class ThirdPersonCamera {
 
   /** Move in front of obstacles between the target and the camera; ease back out once clear. */
   private keepViewClear(frameSeconds: number): void {
-    if (!this.obstacleDistance) return;
+    if (!this.obstacleDistance && !this.groundHeight) return;
     const camera = this.camera;
     if (Math.abs(camera.radius - this.appliedRadius) > 1e-9) {
       // User zoom (wheel / pinch).
       this.preferredRadius = Math.min(camera.upperRadiusLimit ?? Infinity, Math.max(this.minDistance, camera.radius));
     }
     const direction = arcOffset(camera.alpha, camera.beta, 1);
-    const hit = this.obstacleDistance(camera.target, direction, this.preferredRadius);
+    let hit = this.obstacleDistance?.(camera.target, direction, this.preferredRadius) ?? null;
+    if (this.groundHeight && camera.beta > LEVEL_BETA) {
+      // Looking up: the ground, not the pitch, limits the camera.
+      const ground = groundRayDistance(camera.target, direction, this.preferredRadius, this.groundHeight, this.groundClearance * 0.5);
+      if (ground !== null) hit = hit === null ? ground : Math.min(hit, ground);
+    }
     const radius = nextCameraRadius(this.appliedRadius, this.preferredRadius, hit, frameSeconds);
     camera.radius = radius;
     this.appliedRadius = radius;
@@ -119,7 +134,9 @@ export class ThirdPersonCamera {
   private keepAboveGround(): void {
     const camera = this.camera;
     if (Math.abs(camera.beta - this.appliedBeta) > 1e-9) this.preferredBeta = camera.beta; // user input
-    if (!this.groundHeight) {
+    if (!this.groundHeight || this.preferredBeta > LEVEL_BETA) {
+      // Looking up from below the target: `keepViewClear` pulls the camera in instead.
+      camera.beta = this.preferredBeta;
       this.appliedBeta = camera.beta;
       return;
     }

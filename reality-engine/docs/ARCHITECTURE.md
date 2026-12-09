@@ -31,7 +31,7 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 |---|---|---|---|
 | `@reality/engine-core` | implementiert | `World` (ECS), `CoreEngine`, `FixedStepClock`, `EventBus`, `Random` (Seeds), `Vec3`, `FrameStats`, `QualityController`, `ActionMap`, `Transform`, `rayAabbDistance`, `WorldClock` (Spielzeit, Zeitraffer) | nichts |
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Bewegungssystem | engine-core |
-| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment` (Tag-Nacht: Licht, Nebel, Himmelskuppel, Sonne/Mond, gedrosselte Cubemap-Neuberechnung), `dayCycle` (Sonnen-/Mondstand, Himmelszustand je Sonnenhöhe – reine Mathematik, getestet), `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
+| `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment` (Tag-Nacht: Licht, Nebel, Himmelskuppel, Sonne/Mond, gedrosselte Cubemap-Neuberechnung), `dayCycle` (Sonnen-/Mondstand, Himmelszustand je Sonnenhöhe – reine Mathematik, getestet), `skyDome` (Kuppel- und Wolkenkappen-Geometrie, Himmelsfarbe je Blickrichtung, Wolken- und Scheibentexturen – rein, getestet), `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData`, `buildTerrainChunkData`/`chunkEdgeError`/`chooseChunkLevel` (Chunks mit Detailstufen und Schürzen) | engine-core |
 | `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände) | alle obigen |
 | `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
@@ -107,7 +107,7 @@ Cascaded Shadows). Dadurch muss Babylon unter WebGPU **keine** GLSL-Konverter (g
 | PBR | `PBRMaterial` (Albedo, Roughness, Metallic) | ✅ |
 | Umgebungslicht/Reflexionen | Gradient-Himmelskuppel; dieselbe Verlaufsfunktion (`skyGradient.ts`) erzeugt auf der CPU eine 64²-Cubemap, die einmalig per `HDRFiltering` (GGX) vorgefiltert wird. Keine `ReflectionProbe` – deren Render-Target-Cubemap verursachte dunkle Einzelpixel auf rauen PBR-Flächen (siehe ROADMAP) | ✅ |
 | Schatten | `CascadedShadowGenerator`, PCF, Kaskaden/Auflösung je Qualitätsstufe | ✅ |
-| HDR, Tonemapping, Bloom | `DefaultRenderingPipeline` (HDR, ACES, Bloom ab „high“) | ✅ |
+| HDR, Tonemapping, Bloom | `DefaultRenderingPipeline` (HDR, Tonemapping Khronos PBR Neutral, Bloom ab „high“) | ✅ |
 | Antialiasing | MSAA 4× (high/ultra) bzw. FXAA (low/medium) | ✅ |
 | Instancing | Kisten als GPU-Instanzen einer Quell-Mesh | ✅ |
 | Frustum Culling | Babylon-Standard; statische Meshes mit `freezeWorldMatrix()` | ✅ |

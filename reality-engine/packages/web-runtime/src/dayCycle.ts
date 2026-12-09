@@ -56,6 +56,14 @@ export interface SkyState {
   ambientColor: Rgb;
   ambientIntensity: number;
   fogDensity: number;
+  /** Color of the halo around the sun and of the horizon glow on the sun's side. */
+  glow: Rgb;
+  /** Strength of the halo around the sun (0..1). */
+  glowStrength: number;
+  /** Strength of the horizon glow toward the sun (0..1): strong at sunrise and sunset. */
+  horizonGlow: number;
+  /** Tint of the cloud layer. */
+  cloud: Rgb;
 }
 
 interface SkyKey {
@@ -66,16 +74,20 @@ interface SkyKey {
   ambient: string;
   ambientIntensity: number;
   fogDensity: number;
+  glow: string;
+  glowStrength: number;
+  horizonGlow: number;
+  cloud: string;
 }
 
 /** Keyframes by sun elevation (degrees). Night keeps a moonlit blue so the world stays playable. */
 const SKY_KEYS: readonly SkyKey[] = [
-  { elevation: -18, zenith: '#070b1a', horizon: '#18213a', ground: '#0c0e14', ambient: '#4a5d8f', ambientIntensity: 0.32, fogDensity: 0.006 },
-  { elevation: -8, zenith: '#142048', horizon: '#3e4672', ground: '#1c1d26', ambient: '#56679a', ambientIntensity: 0.34, fogDensity: 0.0055 },
-  { elevation: -2, zenith: '#2c4682', horizon: '#c07a6a', ground: '#3a3432', ambient: '#8a86a8', ambientIntensity: 0.4, fogDensity: 0.005 },
-  { elevation: 3, zenith: '#3d63a8', horizon: '#eda46e', ground: '#544a40', ambient: '#c8a88e', ambientIntensity: 0.46, fogDensity: 0.0048 },
-  { elevation: 12, zenith: '#4274bf', horizon: '#e9d2b4', ground: '#635f52', ambient: '#a9bfd8', ambientIntensity: 0.52, fogDensity: 0.0046 },
-  { elevation: 25, zenith: '#3f78c4', horizon: '#c9dcec', ground: '#6b6a5a', ambient: '#84aad8', ambientIntensity: 0.55, fogDensity: 0.0045 },
+  { elevation: -18, zenith: '#050914', horizon: '#141b33', ground: '#0a0c12', ambient: '#4a5d8f', ambientIntensity: 0.32, fogDensity: 0.006, glow: '#1c2540', glowStrength: 0, horizonGlow: 0, cloud: '#1e2538' },
+  { elevation: -8, zenith: '#0e1838', horizon: '#2c3864', ground: '#1a1b24', ambient: '#56679a', ambientIntensity: 0.34, fogDensity: 0.0055, glow: '#5a4868', glowStrength: 0.05, horizonGlow: 0.15, cloud: '#343a5a' },
+  { elevation: -2, zenith: '#22407c', horizon: '#c87866', ground: '#3a3432', ambient: '#8a86a8', ambientIntensity: 0.4, fogDensity: 0.0048, glow: '#ff7440', glowStrength: 0.45, horizonGlow: 0.6, cloud: '#c47a6e' },
+  { elevation: 3, zenith: '#2a58a8', horizon: '#f0a46a', ground: '#544a40', ambient: '#c8a88e', ambientIntensity: 0.46, fogDensity: 0.004, glow: '#ff9c50', glowStrength: 0.75, horizonGlow: 0.7, cloud: '#ffb48c' },
+  { elevation: 12, zenith: '#2662bd', horizon: '#c6d3df', ground: '#635f52', ambient: '#a9bfd8', ambientIntensity: 0.52, fogDensity: 0.0033, glow: '#ffe0b0', glowStrength: 0.6, horizonGlow: 0.35, cloud: '#fff1e2' },
+  { elevation: 25, zenith: '#1d5ec2', horizon: '#a7c8ea', ground: '#6b6a5a', ambient: '#84aad8', ambientIntensity: 0.55, fogDensity: 0.003, glow: '#fff4e0', glowStrength: 0.5, horizonGlow: 0.15, cloud: '#ffffff' },
 ];
 
 const PARSED = SKY_KEYS.map((k) => ({
@@ -84,6 +96,8 @@ const PARSED = SKY_KEYS.map((k) => ({
   horizonRgb: parseHexColor(k.horizon),
   groundRgb: parseHexColor(k.ground),
   ambientRgb: parseHexColor(k.ambient),
+  glowRgb: parseHexColor(k.glow),
+  cloudRgb: parseHexColor(k.cloud),
 }));
 
 function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
@@ -105,13 +119,18 @@ export function skyStateForSun(elevation: number): SkyState {
     b = PARSED[i]!;
     t = (elevation - a.elevation) / (b.elevation - a.elevation);
   }
+  const lerp = (x: number, y: number): number => x + (y - x) * t;
   return {
     zenith: mixRgb(a.zenithRgb, b.zenithRgb, t),
     horizon: mixRgb(a.horizonRgb, b.horizonRgb, t),
     ground: mixRgb(a.groundRgb, b.groundRgb, t),
     ambientColor: mixRgb(a.ambientRgb, b.ambientRgb, t),
-    ambientIntensity: a.ambientIntensity + (b.ambientIntensity - a.ambientIntensity) * t,
-    fogDensity: a.fogDensity + (b.fogDensity - a.fogDensity) * t,
+    ambientIntensity: lerp(a.ambientIntensity, b.ambientIntensity),
+    fogDensity: lerp(a.fogDensity, b.fogDensity),
+    glow: mixRgb(a.glowRgb, b.glowRgb, t),
+    glowStrength: lerp(a.glowStrength, b.glowStrength),
+    horizonGlow: lerp(a.horizonGlow, b.horizonGlow),
+    cloud: mixRgb(a.cloudRgb, b.cloudRgb, t),
   };
 }
 
@@ -174,8 +193,9 @@ export function dayLightingAt(hours: number, options: SolarOptions = {}): DayLig
 /** Largest sRGB channel difference between two skies (0..255): drives the throttled sky rebuilds. */
 export function skyDifference(a: SkyState, b: SkyState): number {
   let max = 0;
-  for (const key of ['zenith', 'horizon', 'ground'] as const) {
+  for (const key of ['zenith', 'horizon', 'ground', 'glow', 'cloud'] as const) {
     for (let k = 0; k < 3; k++) max = Math.max(max, Math.abs(a[key][k]! - b[key][k]!));
   }
+  max = Math.max(max, 255 * Math.abs(a.glowStrength - b.glowStrength), 255 * Math.abs(a.horizonGlow - b.horizonGlow));
   return max;
 }

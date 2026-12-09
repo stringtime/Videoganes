@@ -26,7 +26,7 @@ declare global {
         houses: number;
         cameraDistance: number;
         boulders: number;
-        time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number };
+        time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
         biome: string;
         groundCover: { enabled: boolean; patches: number; drawn: number };
         terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };

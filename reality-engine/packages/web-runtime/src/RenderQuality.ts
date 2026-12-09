@@ -13,7 +13,7 @@ import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './Q
 
 /**
  * Applies a QualityProfile to the Babylon scene: resolution, post-processing
- * pipeline (HDR, ACES tonemapping, bloom, MSAA/FXAA), cascaded shadows and
+ * pipeline (HDR, Khronos-neutral tonemapping, bloom, MSAA/FXAA), cascaded shadows and
  * view distance. Shadow casters are tracked here so the shadow generator can
  * be rebuilt when its resolution changes.
  */
@@ -33,9 +33,11 @@ export class RenderQuality {
     this.pipeline = new DefaultRenderingPipeline('reality-pipeline', true, scene, [camera]);
     const ip = this.pipeline.imageProcessing;
     ip.toneMappingEnabled = true;
-    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    ip.exposure = 1.05;
-    ip.contrast = 1.1;
+    // Khronos PBR Neutral: keeps base colors and saturation (ACES turned the
+    // sky and white clouds into a flat grey); only highlights are compressed.
+    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+    ip.exposure = 1;
+    ip.contrast = 1;
     this.pipeline.bloomThreshold = 0.85;
     this.pipeline.bloomWeight = 0.25;
     this.pipeline.bloomKernel = 48;

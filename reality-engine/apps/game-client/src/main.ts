@@ -27,7 +27,7 @@ export interface RealityDebugApi {
     houses: number;
     cameraDistance: number;
     boulders: number;
-    time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number };
+    time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
     biome: string;
     groundCover: { enabled: boolean; patches: number; drawn: number };
     terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
@@ -196,6 +196,9 @@ async function boot(): Promise<void> {
         light: world.environment.lighting.light.body,
         lightIntensity: world.environment.lighting.light.intensity,
         environmentRebuilds: world.environment.environmentRebuildCount,
+        skyRadius: world.environment.skyRadius,
+        farPlane: world.camera.camera.maxZ,
+        cameraBeta: world.camera.camera.beta,
       },
       biome: world.biomes.dominant(t.position.x, t.position.z),
       cameraDistance: world.camera.camera.radius,

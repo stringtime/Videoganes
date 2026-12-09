@@ -39,14 +39,16 @@ describe('sun and moon position', () => {
 });
 
 describe('sky state', () => {
-  it('gets brighter with sun elevation and stays constant above the last keyframe', () => {
+  it('gets brighter as the sun rises to 12° and stays constant above the last keyframe', () => {
     let previous = -1;
-    for (let e = -30; e <= 40; e += 1) {
+    for (let e = -30; e <= 12; e += 1) {
       const sky = skyStateForSun(e);
       const brightness = luminance(sky.zenith) + luminance(sky.horizon);
       expect(brightness).toBeGreaterThanOrEqual(previous - 1e-9);
       previous = brightness;
     }
+    // Higher sun: deeper blue overhead, still far brighter than any night.
+    expect(luminance(skyStateForSun(40).horizon)).toBeGreaterThan(150);
     expect(skyStateForSun(60)).toEqual(skyStateForSun(25));
     expect(skyStateForSun(-40)).toEqual(skyStateForSun(-18));
   });

@@ -42,9 +42,22 @@ export {
   sunDirection,
   type CelestialLight,
   type DayLighting,
+  type Direction,
   type SkyState,
   type SolarOptions,
 } from './dayCycle.js';
+export {
+  cloudTexture,
+  domeDirection,
+  environmentStops,
+  paintSkyDome,
+  radialFadeTexture,
+  skyBaseColor,
+  skyColorToward,
+  skyDomeGeometry,
+  type CloudTextureOptions,
+  type DomeGeometry,
+} from './skyDome.js';
 export { RenderQuality } from './RenderQuality.js';
 export { RenderOrder, compareDrawOrder, type DrawItem } from './RenderOrder.js';
 export { GpuTimer } from './GpuTimer.js';

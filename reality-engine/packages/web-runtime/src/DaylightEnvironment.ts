@@ -4,19 +4,28 @@ import {
   Constants,
   CreateDisc,
   DirectionalLight,
-  DynamicTexture,
   HDRFiltering,
   HemisphericLight,
-  CreateSphere,
   Mesh,
   RawCubeTexture,
+  RawTexture,
   Scene,
   StandardMaterial,
   Texture,
   Vector3,
+  VertexData,
 } from './babylon.js';
-import { buildSkyCubeFaces, domeRowElevation, skyColorAt, type Rgb, type SkyGradientStop } from './skyGradient.js';
-import { dayLightingAt, elevationDegrees, skyDifference, type DayLighting, type SkyState, type SolarOptions } from './dayCycle.js';
+import { buildSkyCubeFaces, type Rgb } from './skyGradient.js';
+import {
+  dayLightingAt,
+  elevationDegrees,
+  skyDifference,
+  type DayLighting,
+  type Direction,
+  type SkyState,
+  type SolarOptions,
+} from './dayCycle.js';
+import { cloudCapGeometry, cloudTexture, environmentStops, paintSkyDome, radialFadeTexture, skyDomeGeometry } from './skyDome.js';
 
 export interface DaylightOptions extends SolarOptions {
   /** Time of day at start (hours). Default 10. */
@@ -28,41 +37,67 @@ export interface DaylightOptions extends SolarOptions {
   environmentIntervalMs?: number;
   /** Rebuild the environment cube only once the sky changed by this much (sRGB 0..255). Default 3. */
   environmentThreshold?: number;
+  /** Seed of the cloud pattern. */
+  cloudSeed?: number;
+  /** Share of clear sky, 0..1 (higher = fewer clouds). Default 0.45. */
+  clearSky?: number;
 }
 
 /** State of the image-based lighting derived from the sky. */
 export type EnvironmentLightingState = 'pending' | 'prefiltered' | 'disabled';
 
-const DOME_RADIUS = 500;
 const DOME_INTERVAL_MS = 100;
+/** Dome texture size: azimuth × elevation. */
+const DOME_WIDTH = 192;
+const DOME_HEIGHT = 96;
+/** Redraw the dome once sun or moon moved this far (cosine of 0.3°). */
+const DOME_MOVE_COS = Math.cos((0.3 * Math.PI) / 180);
+/**
+ * The dome sits at this share of the camera's far plane: never clipped (its
+ * depth along the view axis is at most its radius) and behind nearly all of
+ * the world that is still drawn.
+ */
+const DOME_FAR_SHARE = 0.98;
+/** Sun and moon discs: distance (share of the dome radius) and angular radius. */
+const DISC_DISTANCE = 0.95;
+const SUN_ANGULAR_RADIUS = (2 * Math.PI) / 180;
+const MOON_ANGULAR_RADIUS = (1.4 * Math.PI) / 180;
+/**
+ * Virtual cloud plane: height to half size sets how close to the horizon the
+ * layer reaches (here ~3.4°); texture repeats across it and drift (tiles per
+ * second). The cap itself lies just inside the dome.
+ */
+const CLOUD_HEIGHT = 0.06;
+const CLOUD_HALF_SIZE = 1;
+const CLOUD_DISTANCE = 0.99;
+const CLOUD_REPEAT = 8;
+const CLOUD_DRIFT = [0.0025, 0.0011] as const;
 
 function color3(rgb: Rgb): Color3 {
   return new Color3(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
 }
 
-function stopsFor(sky: SkyState): SkyGradientStop[] {
-  const DEG = Math.PI / 180;
-  return [
-    { elevation: -90 * DEG, color: sky.ground },
-    { elevation: -10 * DEG, color: sky.ground },
-    { elevation: 0, color: sky.horizon },
-    { elevation: 14 * DEG, color: sky.horizon },
-    { elevation: 90 * DEG, color: sky.zenith },
-  ];
+function dot(a: Direction, b: Direction): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 /**
  * Sky and lighting for a time of day, built only from core, WGSL-capable
  * features (no downloads, no GLSL-only materials):
- * - gradient sky dome, with sun and moon discs
+ * - sky dome with a CPU-painted texture: gradient by elevation, halo around
+ *   the sun, horizon glow toward the sun, faint moon glow
+ * - soft sun and moon discs and a drifting cloud layer tinted by time of day
+ * - dome, discs and clouds follow the camera and scale with its far plane, so
+ *   they are never clipped (at 0.98 × maxZ) and lie behind the world
  * - one directional light (sun by day, moon by night; the shadow source) and
  *   a hemispheric fill light
  * - environment cube generated on the CPU from the same gradient as the dome,
  *   GGX-prefiltered on the GPU (image-based lighting)
  * - exponential fog matched to the horizon color
  *
- * `setTime` is cheap per frame (lights, fog, disc positions). The dome texture
- * is redrawn at most every 100 ms and only when the sky changed; the
+ * `setTime` is cheap per frame (lights, fog, disc positions, cloud drift). The
+ * dome texture is redrawn at most every 100 ms and only when the sky changed
+ * or sun / moon moved; the
  * environment cube is rebuilt and prefiltered at most every 2 s and only when
  * the sky changed visibly – never two prefilter passes at once.
  */
@@ -72,9 +107,18 @@ export class DaylightEnvironment {
   readonly sky: Mesh;
   readonly sunDisc: Mesh;
   readonly moonDisc: Mesh;
+  readonly clouds: Mesh;
   private environment: RawCubeTexture | null = null;
   private readonly filtering: HDRFiltering;
-  private readonly domeTexture: DynamicTexture;
+  private readonly domePixels = new Uint8Array(DOME_WIDTH * DOME_HEIGHT * 4);
+  private readonly domeTexture: RawTexture;
+  private readonly cloudTexture: RawTexture;
+  private readonly cloudFade: RawTexture;
+  private readonly discTexture: RawTexture;
+  private domeRadius = 0;
+  private domeSun: Direction = [0, 1, 0];
+  private domeMoon: Direction = [0, -1, 0];
+  private cloudClock = -1;
   private lightingState: EnvironmentLightingState = 'pending';
   private disposed = false;
   private current: DayLighting;
@@ -96,12 +140,26 @@ export class DaylightEnvironment {
     this.sun = new DirectionalLight('sun', new Vector3(0, -1, 0), scene);
     this.ambient = new HemisphericLight('sky-fill', new Vector3(0, 1, 0), scene);
 
-    this.domeTexture = new DynamicTexture('sky-gradient', { width: 4, height: 256 }, scene, false);
-    this.domeTexture.wrapU = Texture.CLAMP_ADDRESSMODE;
+    this.domeTexture = this.rawTexture('sky-dome', this.domePixels, DOME_WIDTH, DOME_HEIGHT, false);
+    this.domeTexture.wrapU = Texture.WRAP_ADDRESSMODE;
     this.domeTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.discTexture = this.rawTexture('sky-disc', radialFadeTexture(64, 0.4, 0.5), 64, 64, true);
+    this.cloudTexture = this.rawTexture(
+      'clouds',
+      cloudTexture(256, { seed: options.cloudSeed ?? 7, clearSky: options.clearSky ?? 0.45 }),
+      256,
+      256,
+      true,
+    );
+    this.cloudTexture.uScale = this.cloudTexture.vScale = CLOUD_REPEAT;
+    // RawTexture clamps by default; the cloud pattern must repeat.
+    this.cloudTexture.wrapU = this.cloudTexture.wrapV = Texture.WRAP_ADDRESSMODE;
+    this.cloudFade = this.rawTexture('cloud-fade', radialFadeTexture(64, 0.3, 0.5), 64, 64, true);
+    this.cloudFade.wrapU = this.cloudFade.wrapV = Texture.CLAMP_ADDRESSMODE;
     this.sky = this.createSkyDome();
-    this.sunDisc = this.createDisc('sun-disc', 16, '#fff2c8');
-    this.moonDisc = this.createDisc('moon-disc', 10, '#dfe6ff');
+    this.sunDisc = this.createDisc('sun-disc', SUN_ANGULAR_RADIUS, '#fff6dc');
+    this.moonDisc = this.createDisc('moon-disc', MOON_ANGULAR_RADIUS, '#dfe6ff');
+    this.clouds = this.createClouds();
     this.filtering = new HDRFiltering(scene.getEngine(), { quality: 256 });
 
     this.current = dayLightingAt(options.hours ?? 10, options);
@@ -120,6 +178,11 @@ export class DaylightEnvironment {
   /** Environment cubes built and prefiltered so far. */
   get environmentRebuildCount(): number {
     return this.environmentRebuilds;
+  }
+
+  /** Radius of the sky dome in meters (follows the camera's far plane). */
+  get skyRadius(): number {
+    return this.domeRadius;
   }
 
   /** Lighting state of the last `setTime`. */
@@ -153,12 +216,29 @@ export class DaylightEnvironment {
     scene.fogDensity = sky.fogDensity;
     scene.clearColor = new Color4(horizon.r, horizon.g, horizon.b, 1);
 
+    this.fitToCamera();
     this.placeDisc(this.sunDisc, lighting.sun, light.body === 'sun' ? color3(light.color) : null);
     this.placeDisc(this.moonDisc, lighting.moon, lighting.sunElevation >= 4 ? null : undefined);
+    // Lighting is off: color = emissive × texture, so the tint goes into the emissive color.
+    (this.clouds.material as StandardMaterial).emissiveColor = color3(sky.cloud);
+    if (this.cloudClock >= 0) {
+      const seconds = Math.min(1, Math.max(0, (nowMs - this.cloudClock) / 1000));
+      this.cloudTexture.uOffset = (this.cloudTexture.uOffset + CLOUD_DRIFT[0] * seconds) % 1;
+      this.cloudTexture.vOffset = (this.cloudTexture.vOffset + CLOUD_DRIFT[1] * seconds) % 1;
+    }
+    this.cloudClock = nowMs;
 
-    if (force || ((this.domeSky === null || skyDifference(sky, this.domeSky) >= 1) && nowMs - this.domeAt >= DOME_INTERVAL_MS)) {
-      this.drawDome(sky);
+    const domeStale =
+      this.domeSky === null ||
+      skyDifference(sky, this.domeSky) >= 1 ||
+      dot(lighting.sun, this.domeSun) < DOME_MOVE_COS ||
+      dot(lighting.moon, this.domeMoon) < DOME_MOVE_COS;
+    if (force || (domeStale && nowMs - this.domeAt >= DOME_INTERVAL_MS)) {
+      paintSkyDome(this.domePixels, DOME_WIDTH, DOME_HEIGHT, sky, lighting.sun, lighting.moon);
+      this.domeTexture.update(this.domePixels);
       this.domeSky = sky;
+      this.domeSun = lighting.sun;
+      this.domeMoon = lighting.moon;
       this.domeAt = nowMs;
     }
     const threshold = this.options.environmentThreshold ?? 3;
@@ -171,30 +251,29 @@ export class DaylightEnvironment {
     }
   }
 
+  /** Dome, discs and clouds at 0.98 × the camera's far plane: inside the view, never clipped. */
+  private fitToCamera(): void {
+    const radius = DOME_FAR_SHARE * (this.scene.activeCamera?.maxZ ?? 1000);
+    if (radius === this.domeRadius) return;
+    this.domeRadius = radius;
+    this.sky.scaling.setAll(radius);
+    this.sunDisc.scaling.setAll(radius);
+    this.moonDisc.scaling.setAll(radius);
+    this.clouds.scaling.setAll(radius);
+  }
+
   /**
-   * Discs sit on the dome along the body's direction, visible while above
+   * Discs sit inside the dome along the body's direction, visible while above
    * −3°. `tint` recolors the sun (orange at sunset); for the moon, `null`
    * hides it by day and `undefined` shows it.
    */
-  private placeDisc(disc: Mesh, toward: readonly [number, number, number], tint: Color3 | null | undefined): void {
+  private placeDisc(disc: Mesh, toward: Direction, tint: Color3 | null | undefined): void {
     const visible = elevationDegrees(toward) > -3 && tint !== null;
     disc.setEnabled(visible);
     if (!visible) return;
-    disc.position.set(toward[0] * DOME_RADIUS * 0.9, toward[1] * DOME_RADIUS * 0.9, toward[2] * DOME_RADIUS * 0.9);
-    if (tint) (disc.material as StandardMaterial).emissiveColor = tint.add(new Color3(0.15, 0.15, 0.15));
-  }
-
-  private drawDome(sky: SkyState): void {
-    const stops = stopsFor(sky);
-    const ctx = this.domeTexture.getContext();
-    const rows = 256;
-    // Sphere UV: v = 0 at the bottom pole, v = 1 at the top. Canvas y=0 is the top.
-    for (let row = 0; row < rows; row++) {
-      const [r, g, b] = skyColorAt(stops, domeRowElevation(row, rows));
-      ctx.fillStyle = `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
-      ctx.fillRect(0, row, 4, 1);
-    }
-    this.domeTexture.update(false);
+    const distance = this.domeRadius * DISC_DISTANCE;
+    disc.position.set(toward[0] * distance, toward[1] * distance, toward[2] * distance);
+    if (tint) (disc.material as StandardMaterial).emissiveColor = tint.add(new Color3(0.2, 0.2, 0.2));
   }
 
   /**
@@ -211,7 +290,7 @@ export class DaylightEnvironment {
     const size = this.options.reflectionSize ?? 64;
     const cube = new RawCubeTexture(
       this.scene,
-      buildSkyCubeFaces(stopsFor(sky), size),
+      buildSkyCubeFaces(environmentStops(sky), size),
       size,
       Constants.TEXTUREFORMAT_RGBA,
       Constants.TEXTURETYPE_UNSIGNED_BYTE,
@@ -243,34 +322,90 @@ export class DaylightEnvironment {
     }
   }
 
-  private createSkyDome(): Mesh {
-    const scene = this.scene;
-    const sky = CreateSphere('sky-dome', { diameter: DOME_RADIUS * 2, segments: 24, sideOrientation: 1 }, scene);
-    sky.infiniteDistance = true;
-    sky.isPickable = false;
-    sky.applyFog = false;
-    const material = new StandardMaterial('sky-material', scene);
-    material.disableLighting = true;
-    material.emissiveTexture = this.domeTexture;
-    material.backFaceCulling = false;
-    material.fogEnabled = false;
-    sky.material = material;
-    return sky;
+  private rawTexture(name: string, data: Uint8Array, width: number, height: number, mipmaps: boolean): RawTexture {
+    const texture = new RawTexture(
+      data,
+      width,
+      height,
+      Constants.TEXTUREFORMAT_RGBA,
+      this.scene,
+      mipmaps,
+      false,
+      mipmaps ? Constants.TEXTURE_TRILINEAR_SAMPLINGMODE : Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+      Constants.TEXTURETYPE_UNSIGNED_BYTE,
+    );
+    texture.name = name;
+    return texture;
   }
 
-  private createDisc(name: string, radius: number, color: string): Mesh {
-    const disc = CreateDisc(name, { radius, tessellation: 32 }, this.scene);
-    disc.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    disc.infiniteDistance = true;
-    disc.isPickable = false;
-    disc.applyFog = false;
-    const material = new StandardMaterial(`${name}-material`, this.scene);
+  private skyMaterial(name: string): StandardMaterial {
+    const material = new StandardMaterial(name, this.scene);
     material.disableLighting = true;
-    material.emissiveColor = Color3.FromHexString(color);
-    material.fogEnabled = false;
     material.backFaceCulling = false;
+    material.fogEnabled = false;
+    material.disableDepthWrite = true;
+    return material;
+  }
+
+  private skyMesh(mesh: Mesh): Mesh {
+    mesh.infiniteDistance = true;
+    mesh.isPickable = false;
+    mesh.applyFog = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    return mesh;
+  }
+
+  /** Unit dome (scaled in `fitToCamera`); opaque, drawn after the world, writes no depth. */
+  private createSkyDome(): Mesh {
+    const geometry = skyDomeGeometry();
+    const dome = new Mesh('sky-dome', this.scene);
+    const data = new VertexData();
+    data.positions = geometry.positions;
+    data.uvs = geometry.uvs;
+    data.indices = geometry.indices;
+    data.applyToMesh(dome);
+    const material = this.skyMaterial('sky-material');
+    material.emissiveTexture = this.domeTexture;
+    dome.material = material;
+    return this.skyMesh(dome);
+  }
+
+  /** Billboard disc of a unit dome (scaled in `fitToCamera`); soft-edged, blended before the clouds. */
+  private createDisc(name: string, angularRadius: number, color: string): Mesh {
+    const disc = CreateDisc(name, { radius: Math.tan(angularRadius) * DISC_DISTANCE, tessellation: 32 }, this.scene);
+    disc.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    disc.alphaIndex = 0;
+    const material = this.skyMaterial(`${name}-material`);
+    material.emissiveColor = Color3.FromHexString(color);
+    material.diffuseColor = new Color3(0, 0, 0);
+    material.opacityTexture = this.discTexture;
     disc.material = material;
-    return disc;
+    return this.skyMesh(disc);
+  }
+
+  /**
+   * Cloud layer: a cap just inside the dome, textured like a flat layer
+   * above the camera (see `cloudCapGeometry`), scaled in `fitToCamera`. Its
+   * texture tiles and drifts; a radial mask fades it out toward the horizon.
+   * Tinted per time of day; blended after the sun and moon discs.
+   */
+  private createClouds(): Mesh {
+    const clouds = new Mesh('clouds', this.scene);
+    const geometry = cloudCapGeometry({ height: CLOUD_HEIGHT, halfSize: CLOUD_HALF_SIZE, radius: CLOUD_DISTANCE });
+    const data = new VertexData();
+    data.positions = geometry.positions;
+    data.uvs = geometry.uvs;
+    data.indices = geometry.indices;
+    data.applyToMesh(clouds);
+    clouds.alphaIndex = 1;
+    const material = this.skyMaterial('clouds-material');
+    material.diffuseTexture = this.cloudTexture;
+    this.cloudTexture.hasAlpha = true;
+    material.useAlphaFromDiffuseTexture = true;
+    material.opacityTexture = this.cloudFade;
+    material.specularColor = new Color3(0, 0, 0);
+    clouds.material = material;
+    return this.skyMesh(clouds);
   }
 
   dispose(): void {
@@ -282,6 +417,8 @@ export class DaylightEnvironment {
     this.sky.dispose(false, true);
     this.sunDisc.dispose(false, true);
     this.moonDisc.dispose(false, true);
+    this.clouds.dispose(false, true);
+    for (const texture of [this.domeTexture, this.discTexture, this.cloudTexture, this.cloudFade]) texture.dispose();
     this.ambient.dispose();
     this.sun.dispose();
   }

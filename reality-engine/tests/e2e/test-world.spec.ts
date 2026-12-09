@@ -35,7 +35,7 @@ type Snapshot = {
   houses: number;
   cameraDistance: number;
   boulders: number;
-  time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number };
+  time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
   biome: string;
   groundCover: { enabled: boolean; patches: number; drawn: number };
   terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
@@ -278,6 +278,10 @@ test.describe('Milestone 1 – test world', () => {
     expect(night.time.light).toBe('moon');
     expect(night.time.sunElevation).toBeLessThan(-5);
     expect(night.time.lightIntensity).toBeLessThan(0.5);
+    // Regression: the sky dome must lie inside the camera's far plane, or it is clipped away
+    // and only the flat clear color remains.
+    expect(night.time.skyRadius).toBeGreaterThan(0.9 * night.time.farPlane);
+    expect(night.time.skyRadius).toBeLessThan(night.time.farPlane);
     await page.waitForFunction(() => window.__REALITY__?.snapshot()?.environmentLighting === 'prefiltered');
     await page.screenshot({ path: testInfo.outputPath('night.png') });
 
@@ -294,11 +298,35 @@ test.describe('Milestone 1 – test world', () => {
       { timeout: 120_000 },
     );
     const day = await snapshot(page);
+    // The dome follows a quality switch (different far plane).
+    await page.keyboard.press('KeyQ');
+    await page.waitForFunction(() => {
+      const t = window.__REALITY__?.snapshot()?.time;
+      return !!t && t.farPlane !== undefined && Math.abs(t.skyRadius - 0.98 * t.farPlane) < 1e-6;
+    });
     // The environment cube followed the sky (throttled, but more than once).
     expect(day.time.environmentRebuilds).toBeGreaterThan(night.time.environmentRebuilds);
     await page.keyboard.press('KeyT'); // back to ×1
     expect((await snapshot(page)).time.scale).toBe(1);
     await page.screenshot({ path: testInfo.outputPath('day.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('the camera can look up at the sky: it dips below the player and closes in instead of entering the ground', async ({ page }) => {
+    const errors = await openWorld(page, '?renderer=webgl2&quality=low&time=12');
+    const before = await snapshot(page);
+    expect(before.time.cameraBeta).toBeLessThan(Math.PI / 2);
+    const box = (await page.locator('#render-canvas').boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) await page.mouse.move(x, y - i * 20);
+    await page.mouse.up();
+    await page.waitForFunction(() => (window.__REALITY__?.snapshot()?.time.cameraBeta ?? 0) > Math.PI / 2 + 0.1);
+    const up = await snapshot(page);
+    // Below the target's level the ground limits the distance, not the pitch.
+    expect(up.cameraDistance).toBeLessThan(before.cameraDistance - 2);
     expect(errors).toEqual([]);
   });
 
