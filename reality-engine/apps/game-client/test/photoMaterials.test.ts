@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planarUv } from '../src/scene/photoMaterials.js';
+import { photoUvScale, planarUv, scaleUvs } from '../src/scene/photoMaterials.js';
 
 describe('planarUv', () => {
   it('maps a wall seen from the front with u to the right and v up (Babylon: +X right when looking along +Z)', () => {
@@ -21,5 +21,19 @@ describe('planarUv', () => {
 
   it('uses x / z on horizontal faces', () => {
     expect(planarUv([3, 7, -2], [0, 1, 0])).toEqual([3, -2]);
+  });
+});
+
+describe('photo UV scale', () => {
+  it('bakes the texture repeat into a copy of the UVs', () => {
+    const uvs = new Float32Array([0, 0, 1, 2, 3, 0.5]);
+    const scaled = scaleUvs(uvs, 0.5);
+    expect(Array.from(scaled)).toEqual([0, 0, 0.5, 1, 1.5, 0.25]);
+    expect(uvs[3]).toBe(2); // input unchanged
+  });
+
+  it('is 1 for anything that is not a photo material', () => {
+    expect(photoUvScale(null)).toBe(1);
+    expect(photoUvScale({})).toBe(1);
   });
 });

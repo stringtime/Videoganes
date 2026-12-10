@@ -1,4 +1,5 @@
 import { Mesh, VertexData, type PBRMaterial, type Scene } from '@reality/web-runtime/babylon';
+import { photoUvScale, scaleUvs } from './photoMaterials.js';
 import type { RenderOrder } from '@reality/web-runtime';
 import {
   buildTerrainChunkData,
@@ -49,6 +50,8 @@ export class TerrainChunks {
   private readonly steps: readonly number[];
   private readonly limits: readonly number[];
   private readonly rebuildsPerFrame: number;
+  /** Photo texture repeats per terrain UV unit (baked into the UVs, see `photoUvScale`). */
+  private readonly uvScale: number;
   private first = true;
 
   constructor(
@@ -63,6 +66,7 @@ export class TerrainChunks {
     this.steps = options.steps ?? [1, 2, 4, 8];
     this.limits = options.limits ?? [50, 120, 220];
     this.rebuildsPerFrame = options.rebuildsPerFrame ?? 2;
+    this.uvScale = photoUvScale(material);
     if (this.limits.length !== this.steps.length - 1) throw new RangeError('limits must have one entry less than steps');
     const coarsest = this.steps[this.steps.length - 1]!;
     for (const c of terrainChunkGrid(field, this.chunkCells)) {
@@ -101,7 +105,7 @@ export class TerrainChunks {
     const vertexData = new VertexData();
     vertexData.positions = data.positions;
     vertexData.normals = data.normals;
-    vertexData.uvs = data.uvs;
+    vertexData.uvs = this.uvScale === 1 ? data.uvs : scaleUvs(data.uvs, this.uvScale);
     vertexData.indices = data.indices;
     if (data.colors) vertexData.colors = data.colors;
     if (!chunk.mesh) {

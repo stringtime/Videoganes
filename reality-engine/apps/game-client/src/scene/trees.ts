@@ -2,7 +2,7 @@ import { PBRMaterial, VertexData, type Scene } from '@reality/web-runtime/babylo
 import type { RenderQuality } from '@reality/web-runtime';
 import type { TreeInstance, TreeKind } from '@reality/world-engine';
 import { TiledInstances, type InstancePart } from './tiledInstances.js';
-import { photoMaterial } from './photoMaterials.js';
+import { photoMaterial, photoUvScale, scaleUvs } from './photoMaterials.js';
 import { createFoliageTexture } from './foliageTexture.js';
 import { buildTreeGeometry } from './treeGeometry.js';
 import type { MeshData } from './villageGeometry.js';
@@ -16,12 +16,12 @@ export const FOREST_TILE_SIZE = 48;
 /** Tallest tree at scale 1.3 is ~9.6 m; its shadow can reach into the shadow range from that far. */
 const SHADOW_MARGIN = 12;
 
-function vertexData(mesh: MeshData): VertexData {
+function vertexData(mesh: MeshData, uvScale = 1): VertexData {
   const data = new VertexData();
   data.positions = mesh.positions;
   data.normals = mesh.normals;
   data.colors = mesh.colors;
-  data.uvs = mesh.uvs ?? null;
+  data.uvs = mesh.uvs ? scaleUvs(mesh.uvs, uvScale) : null;
   data.indices = mesh.indices;
   return data;
 }
@@ -41,6 +41,7 @@ function foliageMaterial(scene: Scene): PBRMaterial {
   material.metallic = 0;
   material.roughness = 0.8;
   material.environmentIntensity = 0.8;
+  material.forceIrradianceInFragment = true; // one varying less: headroom below WebGPU's limit of 16
   return material;
 }
 
@@ -71,7 +72,7 @@ export class Forest extends TiledInstances<TreeInstance, TreeKind> {
       const geometry = buildTreeGeometry(kind);
       const bark = photoMaterial(scene, `tree-bark-${kind}`, kind === 'conifer' ? 'bark-conifer' : 'bark-broadleaf', { metersPerTile: 1.1 });
       return [
-        { name: 'trunk', geometry: vertexData(geometry.trunk), material: bark },
+        { name: 'trunk', geometry: vertexData(geometry.trunk, photoUvScale(bark)), material: bark },
         { name: 'crown', geometry: vertexData(geometry.crown), material: foliage },
       ];
     };

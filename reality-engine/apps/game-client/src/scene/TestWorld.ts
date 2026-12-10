@@ -42,7 +42,7 @@ import {
   type BrowserRuntime,
 } from '@reality/web-runtime';
 import { pbr } from './materials.js';
-import { TINT_GAIN, applyPlanarUvs, photoMaterial, photoMaterialDetail } from './photoMaterials.js';
+import { TINT_GAIN, applyPlanarUvs, photoMaterial, photoMaterialDetail, photoUvScale } from './photoMaterials.js';
 import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
 import { GroundCover } from './groundCover.js';
 import { TerrainChunks } from './terrainChunks.js';
@@ -263,7 +263,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     const height = 3 + rng.range(0, 2.5);
     const size = new Vector3(1.2, height, 1.2);
     const pillar = CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
-    applyPlanarUvs(pillar);
+    applyPlanarUvs(pillar, photoUvScale(stone));
     pillar.material = stone;
     const px = Math.sin(angle) * 14;
     const pz = Math.cos(angle) * 14;
@@ -276,12 +276,12 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   const gateBase = Math.min(baseHeight(-2.5, 24, 0.4), baseHeight(2.5, 24, 0.4));
   for (const x of [-2.5, 2.5]) {
     const post = CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
-    applyPlanarUvs(post);
+    applyPlanarUvs(post, photoUvScale(gateMat));
     post.material = gateMat;
     addStaticBox(post, new Vector3(x, gateBase + 2.25, 24), new Vector3(0.8, 4.5, 0.8));
   }
   const lintel = CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
-  applyPlanarUvs(lintel);
+  applyPlanarUvs(lintel, photoUvScale(gateMat));
   lintel.material = gateMat;
   lintel.position.set(0, gateBase + 4.85, 24);
   lintel.receiveShadows = true;
@@ -292,7 +292,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   const crateMat = photoMaterial(scene, 'crate', 'wood', { metersPerTile: 1.2 });
   crateMat.albedoColor = new Color3(2.2, 1.7, 1.25); // lighter, warmer wood than the weathered planks
   const crateSource = CreateBox('crate', { size: 1.2 }, scene);
-  applyPlanarUvs(crateSource);
+  applyPlanarUvs(crateSource, photoUvScale(crateMat));
   crateSource.material = crateMat;
   crateSource.receiveShadows = true;
   renderQuality.addShadowCaster(crateSource);

@@ -101,6 +101,23 @@ export function photoMaterialDetail(scene: Scene): PhotoMaterialDetail {
   return detail;
 }
 
+const uvScales = new WeakMap<PBRMaterial, number>();
+
+/**
+ * Texture repeats per mesh UV unit of a photo material (1 for any other
+ * material): meshes drawn with it must carry UVs multiplied by this factor.
+ */
+export function photoUvScale(material: unknown): number {
+  return material instanceof PBRMaterial ? (uvScales.get(material) ?? 1) : 1;
+}
+
+/** `uvs` multiplied by `scale` (a new array; the input is left unchanged). */
+export function scaleUvs(uvs: ArrayLike<number>, scale: number): Float32Array {
+  const out = new Float32Array(uvs.length);
+  for (let i = 0; i < uvs.length; i++) out[i] = uvs[i]! * scale;
+  return out;
+}
+
 function textureUrl(slot: PhotoSlot, map: 'albedo' | 'normal' | 'arm'): string {
   return `${import.meta.env.BASE_URL}textures/${slot}/${map}.jpg`;
 }
@@ -112,11 +129,12 @@ function textureUrl(slot: PhotoSlot, map: 'albedo' | 'normal' | 'arm'): string {
  * colors.
  */
 export function photoMaterial(scene: Scene, name: string, slot: PhotoSlot, options: PhotoMaterialOptions): PBRMaterial {
-  const scale = (options.metersPerUvUnit ?? 1) / options.metersPerTile;
   const load = (map: 'albedo' | 'normal' | 'arm'): Texture => {
+    // No uScale / vScale: a texture matrix costs one extra vertex→fragment
+    // varying per map, and with shadows, fog and vertex colors three of them
+    // exceed WebGPU's limit of 16 (the pipeline is invalid and nothing is
+    // drawn). The repeat is baked into the mesh UVs instead (`photoUvScale`).
     const texture = new Texture(textureUrl(slot, map), scene);
-    texture.uScale = scale;
-    texture.vScale = scale;
     texture.anisotropicFilteringLevel = 8;
     return texture;
   };
@@ -138,7 +156,11 @@ export function photoMaterial(scene: Scene, name: string, slot: PhotoSlot, optio
   material.roughness = options.roughness ?? 1;
   material.metallic = 0;
   material.environmentIntensity = options.environmentIntensity ?? 1;
+  // Irradiance per pixel instead of per vertex: one varying less (headroom
+  // below WebGPU's 16 with cascaded shadows, fog and vertex colors).
+  material.forceIrradianceInFragment = true;
   const normal = normalMap;
+  uvScales.set(material, (options.metersPerUvUnit ?? 1) / options.metersPerTile);
   photoMaterialDetail(scene).register({
     material,
     normal,
@@ -172,8 +194,12 @@ export function planarUv(p: Vec3, n: Vec3): [number, number] {
   return [p[0] * tx + p[2] * tz, (p[0] * bx + p[1] * by + p[2] * bz) / bl];
 }
 
-/** Replaces a mesh's UVs by `planarUv` of its (local, unscaled) positions and normals: for boxes and other flat-faced meshes. */
-export function applyPlanarUvs(mesh: Mesh): void {
+/**
+ * Replaces a mesh's UVs by `planarUv` of its (local, unscaled) positions and
+ * normals, times `scale` (pass `photoUvScale(material)`): for boxes and other
+ * flat-faced meshes.
+ */
+export function applyPlanarUvs(mesh: Mesh, scale = 1): void {
   const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
   const normals = mesh.getVerticesData(VertexBuffer.NormalKind);
   if (!positions || !normals) return;
@@ -183,8 +209,8 @@ export function applyPlanarUvs(mesh: Mesh): void {
       [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!],
       [normals[i * 3]!, normals[i * 3 + 1]!, normals[i * 3 + 2]!],
     );
-    uvs[i * 2] = uv[0];
-    uvs[i * 2 + 1] = uv[1];
+    uvs[i * 2] = uv[0] * scale;
+    uvs[i * 2 + 1] = uv[1] * scale;
   }
   mesh.setVerticesData(VertexBuffer.UVKind, uvs, false);
 }

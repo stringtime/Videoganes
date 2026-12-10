@@ -1,7 +1,7 @@
 import { Mesh, VertexData, type PBRMaterial, type Scene } from '@reality/web-runtime/babylon';
 import type { VillagePlan } from '@reality/world-engine';
 import { pbr } from './materials.js';
-import { TINT_GAIN, photoMaterial } from './photoMaterials.js';
+import { TINT_GAIN, photoMaterial, photoUvScale, scaleUvs } from './photoMaterials.js';
 import { VILLAGE_SURFACES, buildVillageGeometry, type VillageSurface } from './villageGeometry.js';
 
 /** Surfaces whose vertex color tints a normalized photo texture. */
@@ -36,11 +36,12 @@ export function createVillage(scene: Scene, plan: VillagePlan): Mesh[] {
     data.positions = part.positions;
     data.normals = part.normals;
     data.colors = TINTED.has(surface) ? part.colors.map((c, i) => (i % 4 === 3 ? c : c * TINT_GAIN)) : part.colors;
-    data.uvs = part.uvs ?? null;
+    const material = villageMaterial(scene, surface);
+    data.uvs = part.uvs ? scaleUvs(part.uvs, photoUvScale(material)) : null;
     data.indices = part.indices;
     const mesh = new Mesh(`village-${surface}`, scene);
     data.applyToMesh(mesh, false);
-    mesh.material = villageMaterial(scene, surface);
+    mesh.material = material;
     mesh.receiveShadows = true;
     mesh.isPickable = false;
     mesh.freezeWorldMatrix();

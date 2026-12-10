@@ -2,7 +2,7 @@ import { VertexData, type Scene } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
 import { Random } from '@reality/engine-core';
 import type { BoulderInstance } from '@reality/world-engine';
-import { TINT_GAIN, photoMaterial, planarUv } from './photoMaterials.js';
+import { TINT_GAIN, photoMaterial, photoUvScale, planarUv, scaleUvs } from './photoMaterials.js';
 import { TiledInstances } from './tiledInstances.js';
 import type { MeshData } from './villageGeometry.js';
 
@@ -144,12 +144,13 @@ export class Boulders extends TiledInstances<BoulderInstance, 'rock'> {
     data.positions = geometry.positions;
     data.normals = geometry.normals;
     data.colors = geometry.colors.map((c, i) => (i % 4 === 3 ? c : c * TINT_GAIN)); // tints the normalized rock photo
-    data.uvs = geometry.uvs!;
+    const material = photoMaterial(scene, 'boulder', 'rock', { metersPerTile: 1.2 });
+    data.uvs = scaleUvs(geometry.uvs!, photoUvScale(material));
     data.indices = geometry.indices;
     super(scene, renderQuality, {
       name: 'boulders',
       items: boulders,
-      kinds: { rock: [{ name: 'rock', geometry: data, material: photoMaterial(scene, 'boulder', 'rock', { metersPerTile: 1.2 }) }] },
+      kinds: { rock: [{ name: 'rock', geometry: data, material }] },
       kindOf: () => 'rock',
       matrices: boulderMatrices,
       tileSize: BOULDER_TILE_SIZE,
