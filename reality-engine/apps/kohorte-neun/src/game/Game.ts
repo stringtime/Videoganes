@@ -77,6 +77,7 @@ import {
   type ModelTemplate,
 } from './models.js';
 import { Music } from './music.js';
+import { buildEnemyBody, buildSoldierBody } from './soldierBody.js';
 import { SoldierTemplate } from './soldierFigure.js';
 import { combatTarget } from './musicMath.js';
 import { Overlay } from './overlay.js';
@@ -246,7 +247,7 @@ export class KohorteGame {
   /** A touch screen is the main input (tablet, phone): no pointer lock, on-screen controls. */
   private touchMode = false;
   private readonly rng: Random;
-  private readonly templates: Record<EnemyKind, ModelTemplate> & Record<SquadKey, SoldierTemplate>;
+  private readonly templates: Record<'charger' | 'turret', ModelTemplate> & Record<'trooper' | 'brute' | SquadKey, SoldierTemplate>;
   private readonly controller = new AbortController();
   private boxes: StaticBox[] = [];
   private readonly boxEntities = new Map<StaticBox, Entity>();
@@ -313,16 +314,16 @@ export class KohorteGame {
     // --- Models -------------------------------------------------------------
     const materials = createModelMaterials(scene);
     this.templates = {
-      kessel: new SoldierTemplate(scene, materials, SQUAD.kessel),
-      funke: new SoldierTemplate(scene, materials, SQUAD.funke, 'antenna'),
-      nadel: new SoldierTemplate(scene, materials, SQUAD.nadel, 'sniper'),
-      trooper: buildEnemy(scene, materials, 'trooper'),
+      kessel: new SoldierTemplate(scene, materials, buildSoldierBody(SQUAD.kessel, 'none')),
+      funke: new SoldierTemplate(scene, materials, buildSoldierBody(SQUAD.funke, 'antenna')),
+      nadel: new SoldierTemplate(scene, materials, buildSoldierBody(SQUAD.nadel, 'sniper')),
+      trooper: new SoldierTemplate(scene, materials, buildEnemyBody('trooper')),
+      brute: new SoldierTemplate(scene, materials, buildEnemyBody('brute')),
       charger: buildEnemy(scene, materials, 'charger'),
       turret: buildEnemy(scene, materials, 'turret'),
-      brute: buildEnemy(scene, materials, 'brute'),
     };
-    // Enemies are instanced primitives (tint per instance); the squad are skinned figures.
-    for (const kind of ['trooper', 'charger', 'turret', 'brute'] as const) this.templates[kind].enableTint();
+    // Charger and turret are instanced primitives (tint per instance); humanoids are skinned figures.
+    for (const kind of ['charger', 'turret'] as const) this.templates[kind].enableTint();
     this.shuttle = buildShuttle(scene, materials);
     this.buildWorld(0);
 
@@ -454,8 +455,9 @@ export class KohorteGame {
         if (quality) quality.addShadowCaster(mesh);
         else pendingCasters.push(mesh);
       },
-      // Ground-cover density follows the tier the world is built for.
+      // Ground-cover density and texture detail follow the tier the world is built for.
       profile: QUALITY_PROFILES[runtime.quality.tier],
+      tier: runtime.quality.tier,
     } as unknown as RenderQuality;
     const world = buildMissionWorld(scene, this.mission, casterProxy, this.options.seed);
     this.world = world;
@@ -473,8 +475,10 @@ export class KohorteGame {
     pipeline.imageProcessing.vignetteWeight = 2.2;
     pipeline.imageProcessing.vignetteColor.set(0.05, 0.02, 0, 0);
     // Sun shafts through the canopy (jungle) and the dusty dusk light (camp); none indoors.
-    q.enableExtras({ ambientOcclusion: true, filmic: true });
+    // No SSAO in the jungle: its depth pass would draw every alpha-tested leaf card again.
+    q.enableExtras({ ambientOcclusion: this.mission.theme !== 'jungle', filmic: true });
     if (this.mission.theme !== 'metal') q.enableSunShafts(world.environment.sun.direction, this.mission.theme === 'camp' ? '#ffb070' : '#fff0c8');
+    q.excludeFromSunShafts(world.distant);
     runtime.setQualityApplier((tier) => q.apply(tier));
 
     // Opaque meshes front to back (the engine's RenderOrder): the dense jungle
@@ -491,6 +495,9 @@ export class KohorteGame {
     }
     this.bounds.maxX = this.mission.width;
     this.bounds.maxZ = this.mission.depth;
+    // Far plane where the (exponential-squared) fog has hidden everything: beyond
+    // 2.6 / density less than 0.2 % of a surface shows, so whole forest tiles are culled.
+    this.renderQuality.limitViewDistance(2.6 / Math.max(scene.fogDensity, 1e-4));
     this.doorsOpened = 0;
 
     const spot = world.shuttleSpot;
@@ -507,6 +514,25 @@ export class KohorteGame {
   private loadMission(index: number): void {
     this.buildWorld(index);
     this.spawnAll();
+  }
+
+  /**
+   * Compiles every shader and GPU pipeline the mission will need before it is
+   * shown: for two frames every mesh is drawn regardless of the camera (in all
+   * passes: main, shadows, post effects), so turning around or meeting the first
+   * enemy later does not stall on a compile. The frames themselves are slow;
+   * call it behind the loading screen or at a mission start.
+   */
+  async prewarm(): Promise<void> {
+    const scene = this.runtime.scene;
+    const forced = scene.meshes.filter((mesh) => !mesh.alwaysSelectAsActiveMesh);
+    for (const mesh of forced) mesh.alwaysSelectAsActiveMesh = true;
+    try {
+      await scene.whenReadyAsync();
+      for (let frame = 0; frame < 2; frame++) await new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()));
+    } finally {
+      for (const mesh of forced) if (!mesh.isDisposed()) mesh.alwaysSelectAsActiveMesh = false;
+    }
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -545,8 +571,10 @@ export class KohorteGame {
   /** Start (or restart) mission `index` from a user gesture. */
   begin(index = this.missionIndex): void {
     this.sfx.unlock();
-    if (index !== this.missionIndex || this.doorsOpened > 0) this.loadMission(index);
-    else if (this.state !== 'menu') this.spawnAll();
+    if (index !== this.missionIndex || this.doorsOpened > 0) {
+      this.loadMission(index);
+      void this.prewarm();
+    } else if (this.state !== 'menu') this.spawnAll();
     this.music.setTheme(this.mission.theme);
     this.overlay.hide();
     this.hud.show(true);

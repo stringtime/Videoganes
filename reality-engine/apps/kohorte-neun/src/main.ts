@@ -54,7 +54,9 @@ async function boot(): Promise<void> {
   const fellBack = readSessionFlag();
   const config = readConfig(window.location.search, fellBack);
 
-  const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality });
+  // Trial steps up only after ~2 minutes of smooth play (not every 30 s): each tier
+  // change rebuilds shadow maps and pipelines, which hitches mid-fight.
+  const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality, adaptive: { probeWindows: 80, maxProbeBackoff: 16 } });
   if (fellBack && config.backend === 'webgl2') console.warn('[kohorte] WebGPU rejected the scene earlier in this tab; using WebGL 2');
   // A WebGPU validation error drops whole frames (black screen) where WebGL 2
   // would still draw. During start-up, fall back to WebGL 2 once for this tab
@@ -113,6 +115,8 @@ async function boot(): Promise<void> {
 
   await runtime.scene.whenReadyAsync();
   runtime.start();
+  // Behind the loading screen: compile every shader / pipeline of mission 1.
+  await game.prewarm();
   game.showMenu();
   runtime.events.once('frame:rendered', () => {
     document.getElementById('loading')?.setAttribute('hidden', '');

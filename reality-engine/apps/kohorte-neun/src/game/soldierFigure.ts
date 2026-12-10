@@ -22,9 +22,8 @@ import {
   type PBRMaterial,
   type Scene,
 } from '@reality/web-runtime/babylon';
-import type { SoldierLook } from './data.js';
 import type { ModelInstance, ModelMaterials } from './models.js';
-import { applyHold, buildSoldierBody, type SkinnedMesh, type SoldierBody, type SoldierExtra } from './soldierBody.js';
+import { applyHold, type SkinnedMesh, type SoldierBody } from './soldierBody.js';
 
 function vertexData(mesh: SkinnedMesh): VertexData {
   const data = new VertexData();
@@ -38,7 +37,7 @@ function vertexData(mesh: SkinnedMesh): VertexData {
 }
 
 /**
- * Squad member on the character engine: DNA body plus armour, skinned to a
+ * Humanoid figure (squad member, trooper, brute) on the character engine: DNA body plus armour, skinned to a
  * 17-bone skeleton (two draw calls: lit and glow), animated by the
  * locomotion state machine with the arms locked around the rifle.
  * Implements the same ModelInstance contract as the primitive figures.
@@ -65,6 +64,10 @@ export class SoldierFigure implements ModelInstance {
     materials: ModelMaterials,
   ) {
     this.root = new TransformNode(name, scene);
+    // Scaled figures (the brute) scale below the root, so Game can still place and turn the root.
+    const frame = new TransformNode(`${name}-frame`, scene);
+    frame.parent = this.root;
+    frame.scaling.setAll(body.scale);
     this.skeleton = new Skeleton(`${name}-skeleton`, `${name}-skeleton`, scene);
     const offsets = body.body.offsets;
     const bones: Bone[] = [];
@@ -73,7 +76,7 @@ export class SoldierFigure implements ModelInstance {
       const [x, y, z] = [offsets[i * 3]!, offsets[i * 3 + 1]!, offsets[i * 3 + 2]!];
       const bone = new Bone(`${name}-${BONES[i]}`, this.skeleton, parent >= 0 ? bones[parent]! : null, Matrix.Translation(x, y, z));
       const node = new TransformNode(`${name}-${BONES[i]}-node`, scene);
-      node.parent = parent >= 0 ? this.nodes[parent]! : this.root;
+      node.parent = parent >= 0 ? this.nodes[parent]! : frame;
       node.position.set(x, y, z);
       node.rotationQuaternion = new Quaternion();
       bone.linkTransformNode(node);
@@ -87,7 +90,7 @@ export class SoldierFigure implements ModelInstance {
       data.applyToMesh(mesh, false);
       mesh.skeleton = this.skeleton;
       mesh.numBoneInfluencers = 2;
-      mesh.parent = this.root;
+      mesh.parent = frame;
       mesh.isPickable = false;
       mesh.receiveShadows = true;
       // Poses never move a part more than about half a body height from the rest pose.
@@ -99,7 +102,7 @@ export class SoldierFigure implements ModelInstance {
     const glowMesh = make('glow', glow);
     glowMesh.material = materials.glow;
     this.meshes = [litMesh, glowMesh];
-    this.locomotion = new Locomotion(defaultLocomotionOptions(body.body.dimensions.hipHeight));
+    this.locomotion = new Locomotion(defaultLocomotionOptions(body.body.dimensions.hipHeight * body.scale));
     this.update(0, 0);
   }
 
@@ -126,19 +129,16 @@ export class SoldierFigure implements ModelInstance {
   }
 }
 
-/** Geometry built once per squad look; every spawn gets its own skeleton. */
+/** Geometry built once per figure type; every spawn gets its own skeleton. */
 export class SoldierTemplate {
-  private readonly body: SoldierBody;
   private readonly lit: VertexData;
   private readonly glow: VertexData;
 
   constructor(
     private readonly scene: Scene,
     private readonly materials: ModelMaterials,
-    look: SoldierLook,
-    extra: SoldierExtra = 'none',
+    private readonly body: SoldierBody,
   ) {
-    this.body = buildSoldierBody(look, extra);
     this.lit = vertexData(this.body.lit);
     this.glow = vertexData(this.body.glow);
   }

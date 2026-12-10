@@ -91,6 +91,18 @@ export class RenderQuality {
     return this.casters.has(mesh);
   }
 
+  private viewDistanceLimit = Infinity;
+
+  /**
+   * Caps the view distance below the tier's (e.g. where dense fog hides
+   * everything farther away): the far plane then culls what nobody can see.
+   * Kept across tier changes.
+   */
+  limitViewDistance(meters: number): void {
+    this.viewDistanceLimit = meters;
+    if (this.current) this.camera.maxZ = Math.min(this.current.viewDistance, meters);
+  }
+
   apply(tier: QualityTier): void {
     const profile = QUALITY_PROFILES[tier];
     const previous = this.current;
@@ -103,7 +115,7 @@ export class RenderQuality {
     this.pipeline.bloomEnabled = profile.bloom;
     this.applyFilmic(profile.filmic);
 
-    this.camera.maxZ = profile.viewDistance;
+    this.camera.maxZ = Math.min(profile.viewDistance, this.viewDistanceLimit);
 
     const shadowsChanged =
       !previous || JSON.stringify(previous.shadows) !== JSON.stringify(profile.shadows);
@@ -132,6 +144,17 @@ export class RenderQuality {
 
   private aoRequested = false;
   private filmicRequested = false;
+
+  private readonly shaftExclusions = new Set<AbstractMesh>();
+
+  /**
+   * Leaves meshes out of the sun shafts' occlusion pass (which draws the
+   * scene a second time): e.g. distant forest hidden in haze anyway.
+   */
+  excludeFromSunShafts(meshes: Iterable<AbstractMesh>): void {
+    for (const mesh of meshes) this.shaftExclusions.add(mesh);
+    if (this.shafts) this.shafts.post.excludedMeshes = [...this.shaftExclusions];
+  }
 
   enableSunShafts(direction: Vector3, color = '#fff0cc'): void {
     this.shaftsRequest = { direction: direction.normalizeToNew(), color: Color3.FromHexString(color) };
@@ -197,6 +220,7 @@ export class RenderQuality {
       // Full-resolution output; only the light/occlusion pass runs at the reduced ratio.
       'reality-sun-shafts', { postProcessRatio: 1, passRatio: want.ratio }, this.camera, disc, want.samples, Texture.BILINEAR_SAMPLINGMODE, this.engine, false, this.scene,
     );
+    post.excludedMeshes = [...this.shaftExclusions];
     post.exposure = 0.16;
     post.decay = 0.965;
     post.weight = 0.6;

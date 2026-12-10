@@ -239,26 +239,12 @@ export class ModelTemplate {
 
 const GUNMETAL = '#1c1f21';
 
-export function buildEnemy(scene: Scene, materials: ModelMaterials, kind: EnemyKind): ModelTemplate {
+/** Non-humanoid enemies as merged primitives (humanoids are skinned figures, see soldierFigure.ts). */
+export function buildEnemy(scene: Scene, materials: ModelMaterials, kind: Extract<EnemyKind, 'charger' | 'turret'>): ModelTemplate {
   const m = new ModelBuilder(scene, `enemy-${kind}`);
   const eye = '#ffc2a0';
   const eye2 = '#ff5a2a';
   switch (kind) {
-    case 'trooper': {
-      const a = '#6a3326';
-      const b = '#2a1c18';
-      m.leg('legL', b, a, 0, -0.12, 0.98, 0.12, b);
-      m.leg('legR', b, a, 0, 0.12, 0.98, 0.12, b);
-      m.cone(a, 0.36, 0.75, 0, 1.32, 0, { tess: 4, pitch: Math.PI, yaw: Math.PI / 4 });
-      m.box(b, 0.24, 0.16, 0.5, -0.02, 1.62, 0);
-      m.box(b, 0.2, 0.24, 0.22, 0.02, 1.8, 0);
-      m.box(eye, 0.04, 0.05, 0.12, 0.12, 1.82, 0, { glow: true });
-      m.box(eye2, 0.03, 0.12, 0.03, 0.12, 1.68, -0.08, { glow: true });
-      m.box(GUNMETAL, 0.66, 0.08, 0.08, 0.34, 1.32, 0.18);
-      m.box(b, 0.42, 0.08, 0.08, 0.16, 1.36, -0.2);
-      m.box(eye2, 0.08, 0.08, 0.06, 0.66, 1.33, 0.18, { glow: true });
-      break;
-    }
     case 'charger': {
       const a = '#7a5428';
       const b = '#4a2f14';
@@ -291,27 +277,6 @@ export function buildEnemy(scene: Scene, materials: ModelMaterials, kind: EnemyK
         m.box(eye2, 0.06, 0.06, 0.06, 1.15, 0.05, b2, { ...o, glow: true });
       }
       m.box(eye, 0.05, 0.12, 0.34, 0.46, 0.12, 0, { ...o, glow: true });
-      break;
-    }
-    case 'brute': {
-      const a = '#53283a';
-      const b = '#2e1520';
-      m.leg('legL', b, a, 0, -0.3, 1.05, 0.3, b);
-      m.leg('legR', b, a, 0, 0.3, 1.05, 0.3, b);
-      m.box(a, 0.8, 1, 1.2, 0, 1.6, 0);
-      m.box(b, 0.84, 0.2, 1.24, 0, 1.3, 0);
-      m.box(b, 0.5, 0.4, 0.5, 0, 1.2, 0);
-      m.box(a, 0.62, 0.32, 0.52, 0, 2.15, -0.76);
-      m.box(a, 0.62, 0.32, 0.52, 0, 2.15, 0.76);
-      m.box(b, 0.32, 0.26, 0.38, 0.25, 2.22, 0);
-      m.box(eye, 0.04, 0.06, 0.08, 0.42, 2.24, -0.08, { glow: true });
-      m.box(eye, 0.04, 0.06, 0.08, 0.42, 2.24, 0.08, { glow: true });
-      m.box('#3a3434', 0.3, 0.5, 0.5, -0.5, 1.75, 0);
-      m.box(eye2, 0.06, 0.3, 0.06, -0.66, 1.85, 0, { glow: true });
-      for (const b2 of [-0.62, 0.62]) {
-        m.box(GUNMETAL, 0.95, 0.18, 0.18, 0.5, 1.55, b2);
-        m.box(eye2, 0.06, 0.1, 0.1, 0.98, 1.55, b2, { glow: true });
-      }
       break;
     }
   }

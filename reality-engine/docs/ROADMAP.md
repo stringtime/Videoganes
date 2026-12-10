@@ -130,14 +130,16 @@ Ladephase) und nach 11 s auf low (34 ms). Fest auf medium im Wald: 47 FPS, 21,4 
 | Kohorte Neun II auf die fertige Engine (bis Phase 4) gehoben: Foto-Materialien der Engine (Waldboden mit Moos-/Schlamm-Tönung im Dschungel, Mauerstein für Ruinen, Laubbaum-Rinde, Fels, Lagerboden, Holz-Kisten, verputzter Zellenblock; Ordner `apps/game-client/public` als gemeinsamer `publicDir`), Normal-/ARM-Maps ab Stufe medium; Texturwiederholung in die UVs eingebacken statt `uScale`/`vScale` und Umgebungslicht pro Pixel – höchstens 9 Shader-Varyings je Material (WebGPU erlaubt 16; vorher schwarzer Bild­schirm in der Testwelt); `watchGpuErrors` (web-runtime): meldet WebGPU-Validierungsfehler, Kohorte lädt dann in den ersten 20 s einmalig mit WebGL 2 neu (Merker pro Tab) | ✅ (im Browser getestet, WebGL 2; WebGPU nur auf echter Hardware prüfbar) |
 | Kohorte Neun II: Bäume und Figuren aus der Engine – Baumgeometrie nach `world-engine` gezogen (`buildTreeGeometry`, neu `buildTropicalTreeGeometry`: Kronendach-Baum ≈ 13 m mit Brettwurzeln und Schirmkrone aus Blattkarten-Büscheln, Unterholz-Baum), Blatt-Atlas nach `web-runtime` (`createFoliageTexture`); Dschungel mit 1505 solcher Bäume statt Ikosaeder-Kronen; Trupp (Kessel, Funke, Nadel, Gefangene) als Skelett-Figuren aus `character-engine`: DNA-Körper + an Knochen gebundene Rüstung, Helm mit Visier, Gewehr, Arme in Haltepose, Laufen/Rennen/Stehen über `Locomotion` aus der Bodengeschwindigkeit, zwei Draw Calls je Figur | ✅ (im Browser getestet, WebGL 2) |
 
+| Kohorte Neun II: Leistung und Gegner-Figuren – Bäume mit Fernstufe (`TreeDetail` 'far': halbe Kronen-Dreiecke, leichtere Stämme; Hänge ab ~30 m vom Spielfeld), Sichtweite aus der Nebeldichte (`RenderQuality.limitViewDistance`, Dschungel 130 m statt 300 m), Hangkronen ohne Schatten, ferne Kacheln nicht im Sonnenstrahlen-Pass (`excludeFromSunShafts`), kein SSAO im Dschungel, Shader/Pipelines vorgewärmt hinter dem Ladebildschirm und bei Missionsstart (`prewarm`), Probe-Schritte der Auto-Qualität nur alle ~2 min (`BrowserRuntimeOptions.adaptive`); Trooper und Brute als Skelett-Figuren (eigene Rüstung, Brute 1,2× mit Arm-Kanonen), Trupp-Rüstung runder | ✅ (im Browser getestet, WebGL 2; Bildrate auf echter GPU noch nicht gemessen) |
+
 **Kohorte Neun II – bekannte Grenzen Mission 1:** Sichtlinien der KI ignorieren Geländehügel (nur Wände und Bäume
 verdecken; der Talboden schwankt nur um wenige Meter); das Gelände ist ein einziges Mesh ohne Detailstufen
 (240 × 240 m, 2-m-Raster, ≈ 14 600 Vertices – für die kleine Karte genügt das); Bodenbewuchs wird beim Laden der
 Mission für die aktuelle Stufe erzeugt, nicht um die Kamera nachgeladen; Kosten auf echter GPU noch nicht gemessen.
 
 **Kohorte Neun II – nächste Schritte:** Mission 1 auf echter Hardware messen (F3/F4); Missionen 2 und 3 ebenfalls auf
-Gelände/Weltplanung umstellen; Gegner ebenfalls als Skelett-Figuren (Trooper humanoid, Charger vierbeinig); Ruckler angehen
-(Shader-Vorwärmen hinter dem Ladebildschirm, Start erst nach geladenen Texturen, ruhigere Auto-Qualität); Koop-Modus über `netcode`/Spielserver;
+Gelände/Weltplanung umstellen; Charger (vierbeinig) und Geschütz als Skelett-/Gelenkfiguren; Arme der Figuren zielen mit (Neigung);
+Leistung auf echter Hardware messen (F3), ggf. Fernstufe als Billboards; Koop-Modus über `netcode`/Spielserver;
 Touch-Steuerung auf echtem iPad abstimmen (Empfindlichkeit, Knopfgrößen); Lautstärkeregler und Einstellungen speichern; Spielstand (freigeschaltete Missionen) speichern.
 
 ## Meilenstein „REALITY WEB WORLD“ (Phasen 2–6, schrittweise)

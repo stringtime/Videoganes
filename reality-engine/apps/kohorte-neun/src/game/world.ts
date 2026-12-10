@@ -31,6 +31,7 @@ import {
   buildTropicalTreeGeometry,
   groupIntoTiles,
   scatterPoints,
+  type TreeDetail,
   type TreeMesh,
   type TropicalTreeKind,
 } from '@reality/world-engine';
@@ -72,6 +73,8 @@ export interface MissionWorld {
   valley: Valley | null;
   /** Large background meshes drawn after everything else (front-to-back order): terrain, then sky. */
   drawLast: ReadonlyArray<{ mesh: AbstractMesh; layer: number }>;
+  /** Distant background meshes (far forest tiles): left out of costly extra passes such as the sun shafts. */
+  distant: readonly AbstractMesh[];
   /** Static meshes and instances in the world (for diagnostics). */
   stats: { meshes: number; trees: number; groundCover: number };
   /** Every static collider (walls, trees, crates, tents …). Doors are removed from it when opened. */
@@ -407,7 +410,7 @@ const JUNGLE_TILE = 48;
 function buildJungle(
   b: WorldBuilder,
   valley: Valley,
-): Pick<MissionWorld, 'shuttleSpot'> & { update: (f: WorldFrame) => void; trees: number; groundCover: number; terrain: Mesh } {
+): Pick<MissionWorld, 'shuttleSpot' | 'distant'> & { update: (f: WorldFrame) => void; trees: number; groundCover: number; terrain: Mesh } {
   const { scene, rng, W, D } = b;
   const ground = b.groundAt;
   const exit = b.lastObjectiveSpot();
@@ -454,7 +457,11 @@ function buildJungle(
   // --- trees: rain-forest trees from the world engine (bark tubes + leaf-card crowns),
   // shared by the playable area and the ridges
   const kinds = ['canopy', 'understory'] as const satisfies readonly TropicalTreeKind[];
-  const geometry = { canopy: buildTropicalTreeGeometry('canopy'), understory: buildTropicalTreeGeometry('understory') };
+  // Full detail in and right around the playable area, the far level on the ridges behind it.
+  const geometry = {
+    full: { canopy: buildTropicalTreeGeometry('canopy'), understory: buildTropicalTreeGeometry('understory') },
+    far: { canopy: buildTropicalTreeGeometry('canopy', 'far'), understory: buildTropicalTreeGeometry('understory', 'far') },
+  };
   const barkMat = b.photo('bark', 'bark-broadleaf', { environmentIntensity: 0.7 });
   const leafMat = foliageMaterial(scene, 'tree-leaves', createFoliageTexture(scene, { size: FOLIAGE_ATLAS_SIZE, regions: FOLIAGE_REGIONS }));
   leafMat.alphaCutOff = 0.45;
@@ -463,8 +470,8 @@ function buildJungle(
   // Per-tree leaf tints (multiplied with the card colors): fresh, olive, dark, yellowish.
   const leafTints = [new Color3(1, 1, 1), new Color3(0.86, 0.9, 0.72), new Color3(0.7, 0.8, 0.66), new Color3(1.05, 1.02, 0.78)];
   // Bark photo: one repeat per 1.2 m (tube UVs are in meters).
-  const trunkData = (kind: TropicalTreeKind): VertexData => meshVertexData(geometry[kind].trunk, 1 / 1.2);
-  const crownData = (kind: TropicalTreeKind): VertexData => meshVertexData(geometry[kind].crown, 1);
+  const trunkData = (kind: TropicalTreeKind, detail: TreeDetail): VertexData => meshVertexData(geometry[detail][kind].trunk, 1 / 1.2);
+  const crownData = (kind: TropicalTreeKind, detail: TreeDetail): VertexData => meshVertexData(geometry[detail][kind].crown, 1);
   type TreeParts = Record<TropicalTreeKind, Array<{ m: Matrix; c: Color3 }>> & { vines: Array<{ m: Matrix }> };
   const parts = (): TreeParts => ({ canopy: [], understory: [], vines: [] });
   const tree = (into: TreeParts, random: Random, x: number, z: number, kind: TropicalTreeKind, scale: number, vines: number): void => {
@@ -484,11 +491,16 @@ function buildJungle(
     data.applyToMesh(mesh);
     return b.instanced(name, mesh, material, items, shadow);
   };
-  const addTrees = (id: string, into: TreeParts, shadow: boolean): void => {
+  // Shadows: trunks of nearby tiles, crowns only in the playable area – alpha-tested
+  // cards in every shadow cascade were the most expensive part of the forest.
+  const distant: Mesh[] = [];
+  const addTrees = (id: string, into: TreeParts, detail: TreeDetail, trunkShadow: boolean, crownShadow: boolean): void => {
     for (const kind of kinds) {
       if (into[kind].length === 0) continue;
-      add(`${id}trunks-${kind}`, trunkData(kind), barkMat, into[kind].map((t) => ({ m: t.m })), shadow).thinInstanceRefreshBoundingInfo(false);
-      add(`${id}crowns-${kind}`, crownData(kind), leafMat, into[kind], shadow).thinInstanceRefreshBoundingInfo(false);
+      const trunks = add(`${id}trunks-${kind}`, trunkData(kind, detail), barkMat, into[kind].map((t) => ({ m: t.m })), trunkShadow);
+      const crowns = add(`${id}crowns-${kind}`, crownData(kind, detail), leafMat, into[kind], crownShadow);
+      for (const mesh of [trunks, crowns]) mesh.thinInstanceRefreshBoundingInfo(false);
+      if (detail === 'far') distant.push(trunks, crowns);
     }
   };
 
@@ -502,7 +514,7 @@ function buildJungle(
     b.boxes.push(b.collider(x, z, TREE_COLLIDER * 2, TREE_COLLIDER * 2, 9));
     trees++;
   });
-  addTrees('', inner, true);
+  addTrees('', inner, 'full', true, true);
   const vine = CreateCylinder('vines', { diameter: 0.06, height: 1, tessellation: 4 }, scene);
   vine.bakeTransformIntoVertices(Matrix.Translation(0, -0.5, 0));
   b.instanced('vines', vine, b.pbr('vines', '#2e4a20'), inner.vines, false);
@@ -527,8 +539,9 @@ function buildJungle(
       else tree(into, tileRng, p.x, p.z, 'understory', 1 + p.v * 0.4, 0);
     }
     trees += tile.items.length;
-    const nearValley = rectDistance(tile.minX + tile.size / 2, tile.minZ + tile.size / 2, { x0: 0, z0: 0, x1: W, z1: D }) < tile.size * 0.75;
-    addTrees(`ridge-${tile.column}:${tile.row}-`, into, nearValley);
+    const distance = rectDistance(tile.minX + tile.size / 2, tile.minZ + tile.size / 2, { x0: 0, z0: 0, x1: W, z1: D });
+    const nearValley = distance < tile.size * 0.75;
+    addTrees(`ridge-${tile.column}:${tile.row}-`, into, distance < tile.size * 0.6 ? 'full' : 'far', nearValley, false);
   }
 
   // --- ground cover: ferns and grass tufts, density by quality tier, tiled for culling
@@ -593,7 +606,7 @@ function buildJungle(
   beacon.position.set(at.x, gy + 3.5, at.z);
   beacon.material = b.glow('relay-light', '#ffb090');
 
-  return { shuttleSpot, trees, groundCover: cover.length, terrain, update: (f) => beacon.setEnabled(Math.sin(f.t * 5) > 0) };
+  return { shuttleSpot, distant, trees, groundCover: cover.length, terrain, update: (f) => beacon.setEnabled(Math.sin(f.t * 5) > 0) };
 }
 
 
@@ -786,7 +799,7 @@ export function buildMissionWorld(scene: Scene, mission: MissionDef, quality: Re
   let valley: Valley | null = null;
   let stats = { trees: 0, groundCover: 0 };
   const drawLast: Array<{ mesh: AbstractMesh; layer: number }> = [environment.sky, environment.clouds].map((mesh) => ({ mesh, layer: 2 }));
-  let theme: Pick<MissionWorld, 'shuttleSpot' | 'fires'> & { update: (f: WorldFrame) => void };
+  let theme: Pick<MissionWorld, 'shuttleSpot' | 'fires' | 'distant'> & { update: (f: WorldFrame) => void };
   if (mission.theme === 'jungle') {
     valley = buildValley({ seed: `${seed}:${mission.id}`, width: mission.width, depth: mission.depth, flats: jungleFlats(mission) });
     const v = valley;
@@ -796,8 +809,8 @@ export function buildMissionWorld(scene: Scene, mission: MissionDef, quality: Re
     stats = { trees: jungle.trees, groundCover: jungle.groundCover };
     drawLast.push({ mesh: jungle.terrain, layer: 1 });
     theme = { ...jungle, fires: [] };
-  } else if (mission.theme === 'metal') theme = { ...buildBunker(b), fires: [] };
-  else theme = buildCamp(b);
+  } else if (mission.theme === 'metal') theme = { ...buildBunker(b), fires: [], distant: [] };
+  else theme = { ...buildCamp(b), distant: [] };
   const ambient: AmbientKind = mission.theme === 'jungle' ? 'spore' : mission.theme === 'metal' ? 'dust' : 'ember';
 
   return {
@@ -805,6 +818,7 @@ export function buildMissionWorld(scene: Scene, mission: MissionDef, quality: Re
     groundAt: b.groundAt,
     valley,
     drawLast,
+    distant: theme.distant,
     stats: { meshes: b.meshes.length, ...stats },
     boxes: b.boxes,
     ambient,

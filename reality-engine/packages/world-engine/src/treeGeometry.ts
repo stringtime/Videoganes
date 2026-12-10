@@ -302,6 +302,16 @@ function translate(mesh: MeshData, d: Vec3): MeshData {
 
 /** Rain-forest trees: a tall canopy emergent and a smaller understory tree. */
 export type TropicalTreeKind = 'canopy' | 'understory';
+/**
+ * `full` near the player; `far` for distant ridges: the same silhouette
+ * (same trunk, limbs and clump positions) with fewer cards and coarser cores.
+ */
+export type TreeDetail = 'full' | 'far';
+
+const DETAIL: Record<TreeDetail, { cards: number; coreRings: number; coreSegments: number; trunkSegments: number; branchSegments: number }> = {
+  full: { cards: 1, coreRings: 4, coreSegments: 8, trunkSegments: 10, branchSegments: 6 },
+  far: { cards: 0.4, coreRings: 2, coreSegments: 6, trunkSegments: 6, branchSegments: 4 },
+};
 
 interface TropicalShape {
   trunkTop: number;
@@ -328,18 +338,20 @@ const TROPICAL: Record<TropicalTreeKind, TropicalShape> = {
  * wide, flat, umbrella crown built from leaf clumps (alpha-tested cards
  * around opaque flattened cores) at the limb ends and on top.
  */
-export function buildTropicalTreeGeometry(kind: TropicalTreeKind): TreeGeometry {
+export function buildTropicalTreeGeometry(kind: TropicalTreeKind, detail: TreeDetail = 'full'): TreeGeometry {
   const shape = TROPICAL[kind];
+  const level = DETAIL[detail];
+  const cardsPerClump = Math.max(4, Math.round(shape.cardsPerClump * level.cards));
   const rng = new Random(`tree-tropical-${kind}`);
   const trunk = emptyMesh();
   const crown = emptyMesh();
   const top = shape.trunkTop;
-  addTube(trunk, [0, -0.3, 0], [0, top, 0], shape.r0, shape.r1, 10, WHITE);
+  addTube(trunk, [0, -0.3, 0], [0, top, 0], shape.r0, shape.r1, level.trunkSegments, WHITE);
   // Buttress roots: flaring struts from the lower trunk into the ground.
   for (let i = 0; i < shape.buttresses; i++) {
     const a = (i / shape.buttresses) * Math.PI * 2 + rng.range(-0.35, 0.35);
     const out = rng.range(1.0, 1.5);
-    addTube(trunk, [Math.cos(a) * out, -0.3, Math.sin(a) * out], [Math.cos(a) * 0.15, rng.range(1.8, 2.6), Math.sin(a) * 0.15], 0.2, 0.08, 5, WHITE);
+    addTube(trunk, [Math.cos(a) * out, -0.3, Math.sin(a) * out], [Math.cos(a) * 0.15, rng.range(1.8, 2.6), Math.sin(a) * 0.15], 0.2, 0.08, level.branchSegments, WHITE);
   }
 
   // Clump centres: the end of every limb and one above the trunk.
@@ -350,7 +362,7 @@ export function buildTropicalTreeGeometry(kind: TropicalTreeKind): TreeGeometry 
     const reach = rng.range(shape.limbReach[0], shape.limbReach[1]);
     const start: Vec3 = [0, top - rng.range(0.4, 1.4), 0];
     const end: Vec3 = [Math.cos(a) * reach, start[1] + rng.range(shape.limbRise[0], shape.limbRise[1]), Math.sin(a) * reach];
-    addTube(trunk, start, end, shape.r1 * 0.75, shape.r1 * 0.3, 6, WHITE);
+    addTube(trunk, start, end, shape.r1 * 0.75, shape.r1 * 0.3, level.branchSegments, WHITE);
     clumps.push({ c: [end[0], end[1] + 0.35, end[2]], r: shape.clump * rng.range(0.85, 1.1) });
   }
   clumps.push({ c: [0, top + 1.3, 0], r: shape.clump * 1.2 });
@@ -373,8 +385,9 @@ export function buildTropicalTreeGeometry(kind: TropicalTreeKind): TreeGeometry 
     const height = r * 0.55;
     // Opaque, flattened core keeps the clump closed at a distance.
     const coreMesh = emptyMesh();
-    addRevolved(coreMesh, -height * 0.6, height * 0.6, (t) => Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) * r * 0.62, 6, 10, core, [0.78, 0.8, 0.74]);
+    addRevolved(coreMesh, -height * 0.6, height * 0.6, (t) => Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) * r * 0.62, level.coreRings, level.coreSegments, core, [0.78, 0.8, 0.74]);
     append(crown, translate(coreMesh, c));
+    // The full card set is always drawn from the random stream, so both details share one layout.
     for (let i = 0; i < shape.cardsPerClump; i++) {
       // Mostly the upper and outer part: the canopy is lit from above.
       const dir = normalize([rng.range(-1, 1), rng.range(-0.55, 1), rng.range(-1, 1)]);
@@ -387,7 +400,9 @@ export function buildTropicalTreeGeometry(kind: TropicalTreeKind): TreeGeometry 
       const u: Vec3 = [Math.cos(yaw) * size, 0, Math.sin(yaw) * size];
       const v: Vec3 = scale(normalize([-Math.sin(yaw) * Math.sin(tilt), Math.cos(tilt), Math.cos(yaw) * Math.sin(tilt)]), size * 0.95);
       const shade = rng.range(0.78, 1.1);
-      addCard(crown, p, u, v, leaves, lightCentre, lightScale, [shade * rng.range(0.88, 0.98), shade, shade * rng.range(0.8, 0.92)]);
+      const color: Vec3 = [shade * rng.range(0.88, 0.98), shade, shade * rng.range(0.8, 0.92)];
+      // Far detail keeps the larger cards' share by taking every n-th card of the full set.
+      if (i % Math.round(shape.cardsPerClump / cardsPerClump) === 0 || detail === 'full') addCard(crown, p, u, v, leaves, lightCentre, lightScale, color);
     }
   }
   return { trunk, crown };

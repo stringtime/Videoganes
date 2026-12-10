@@ -38,6 +38,7 @@ export {
   regionUv,
   type FoliageRegion,
   type TreeGeometry,
+  type TreeDetail,
   type TreeMesh,
   type TropicalTreeKind,
   type UvRect,

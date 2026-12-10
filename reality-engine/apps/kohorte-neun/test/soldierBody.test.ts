@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BONE, BONE_COUNT, solvePose } from '@reality/character-engine';
 import { buildTerrainMeshData, generateTerrain } from '@reality/terrain-engine';
 import { SQUAD } from '../src/game/data.js';
-import { buildSoldierBody, holdPose, type SkinnedMesh } from '../src/game/soldierBody.js';
+import { buildEnemyBody, buildSoldierBody, holdPose, type SkinnedMesh } from '../src/game/soldierBody.js';
 
 type V = [number, number, number];
 const at = (m: { positions: ArrayLike<number> }, i: number): V => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!];
@@ -53,6 +53,26 @@ describe('soldier bodies', () => {
       }
       expect(wrong).toBe(0);
     }
+  });
+
+  it('enemies: consistent, outward-facing, the brute larger than the trooper', () => {
+    const tops: number[] = [];
+    for (const kind of ['trooper', 'brute'] as const) {
+      const body = buildEnemyBody(kind);
+      consistent(body.lit);
+      for (const mesh of [body.armor, body.glow]) {
+        consistent(mesh);
+        for (let t = 0; t < mesh.indices.length; t += 3) {
+          const s = windingSign(mesh, mesh.indices[t]!, mesh.indices[t + 1]!, mesh.indices[t + 2]!);
+          expect(s === 0 || s === front).toBe(true);
+        }
+      }
+      let top = 0;
+      for (let i = 0; i < body.lit.positions.length / 3; i++) top = Math.max(top, at(body.lit, i)[1]);
+      tops.push(top * body.scale);
+    }
+    expect(tops[1]!).toBeGreaterThan(tops[0]! + 0.25);
+    expect(tops[1]!).toBeLessThan(2.7);
   });
 
   it('differ per squad member and stay human-sized', () => {

@@ -122,6 +122,20 @@ describe('tropical tree geometry', () => {
     });
   }
 
+  it('far detail: same height and crown extent, at most half the crown triangles, a lighter trunk', () => {
+    for (const kind of ['canopy', 'understory'] as const) {
+      const full = buildTropicalTreeGeometry(kind);
+      const far = buildTropicalTreeGeometry(kind, 'far');
+      const top = (m: MeshData): number => Math.max(...m.positions.filter((_, i) => i % 3 === 1));
+      consistent(far.crown);
+      consistent(far.trunk);
+      expect(far.trunk.indices.length).toBeLessThan(full.trunk.indices.length * 0.75);
+      expect(Math.abs(top(far.trunk) - top(full.trunk))).toBeLessThan(0.05);
+      expect(far.crown.indices.length).toBeLessThan(full.crown.indices.length * 0.5);
+      expect(Math.abs(top(far.crown) - top(full.crown))).toBeLessThan(0.6);
+    }
+  });
+
   it('the canopy tree has buttress roots reaching out at the base', () => {
     const g = buildTropicalTreeGeometry('canopy');
     let flare = 0;

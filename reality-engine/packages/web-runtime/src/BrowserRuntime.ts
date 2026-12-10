@@ -6,6 +6,7 @@ import {
   QualityController,
   type CoreEngineOptions,
   type QualityChange,
+  type QualityControllerOptions,
   type QualityTier,
 } from '@reality/engine-core';
 import { pickInitialTier } from './QualityProfiles.js';
@@ -16,6 +17,12 @@ export interface BrowserRuntimeOptions {
   backend?: BackendPreference;
   /** Fixed quality tier, or 'auto' for adaptive quality. Default 'auto'. */
   quality?: QualityTier | 'auto';
+  /**
+   * Tuning of the adaptive quality controller (e.g. `probeWindows`: how long a
+   * stable run lasts before a trial step up – each tier change recompiles
+   * pipelines and can hitch, so games may probe less often).
+   */
+  adaptive?: Partial<Pick<QualityControllerOptions, 'probeWindows' | 'maxProbeBackoff' | 'cooldownWindows'>>;
   core?: CoreEngineOptions;
 }
 
@@ -52,6 +59,7 @@ export class BrowserRuntime {
     readonly scene: Scene,
     readonly core: CoreEngine,
     qualityOption: QualityTier | 'auto',
+    adaptive: BrowserRuntimeOptions['adaptive'] = {},
   ) {
     const isMobile =
       globalThis.matchMedia?.('(pointer: coarse)').matches === true ||
@@ -62,7 +70,7 @@ export class BrowserRuntime {
         : qualityOption;
     // Medium is held down to 40 FPS average: ~45–50 FPS there plays better than
     // dropping to low (field test, Intel Gen-11 in the forest).
-    this.quality = new QualityController({ initialTier, targetFps: 60, holdTier: 'medium', holdFps: 40 });
+    this.quality = new QualityController({ initialTier, targetFps: 60, holdTier: 'medium', holdFps: 40, ...adaptive });
     this.quality.enabled = qualityOption === 'auto';
 
     this.resizeObserver = new ResizeObserver(() => engine.resize());
@@ -77,7 +85,7 @@ export class BrowserRuntime {
     const { engine, backend } = await createRenderEngine(options.canvas, options.backend ?? 'auto');
     const scene = new Scene(engine);
     const core = new CoreEngine(options.core);
-    return new BrowserRuntime(options.canvas, engine, backend, scene, core, options.quality ?? 'auto');
+    return new BrowserRuntime(options.canvas, engine, backend, scene, core, options.quality ?? 'auto', options.adaptive);
   }
 
   get isRunning(): boolean {
