@@ -32,6 +32,9 @@ importers:
       '@reality/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core
+      '@reality/npc-intelligence':
+        specifier: workspace:*
+        version: link:../../packages/npc-intelligence
       '@reality/shared-game-logic':
         specifier: workspace:*
         version: link:../../packages/shared-game-logic
@@ -56,6 +59,19 @@ importers:
         version: link:../engine-core
 
   packages/engine-core: {}
+
+  packages/npc-intelligence:
+    dependencies:
+      '@reality/engine-core':
+        specifier: workspace:*
+        version: link:../engine-core
+      '@reality/world-engine':
+        specifier: workspace:*
+        version: link:../world-engine
+    devDependencies:
+      '@reality/terrain-engine':
+        specifier: workspace:*
+        version: link:../terrain-engine
 
   packages/shared-game-logic:
     dependencies:

@@ -17,6 +17,7 @@ import {
   emptyIntent,
   intentToWorldDirection,
   resolveCircleBox,
+  separateCharacters,
   stepCharacter,
   type CharacterBody,
   type MovementEnvironment,
@@ -239,5 +240,26 @@ describe('stepCharacter on sloped ground', () => {
     expect(sawAirborne).toBe(true);
     expect(b.grounded).toBe(true);
     expect(t.position.y).toBe(-2);
+  });
+});
+
+describe('separateCharacters', () => {
+  it('pushes overlapping characters apart by their shares, leaves distant ones alone', () => {
+    const a = vec3(0, 0, 0);
+    const b = vec3(0.5, 0, 0);
+    expect(separateCharacters(a, 0.4, b, 0.35, 0.5)).toBe(true);
+    expect(b.x - a.x).toBeCloseTo(0.75, 9);
+    expect(a.x).toBeCloseTo(-0.125, 9);
+    const c = vec3(0, 0, 0);
+    const d = vec3(0, 0, 0.5);
+    separateCharacters(c, 0.4, d, 0.35, 0);
+    expect(c.z).toBe(0); // all of the push went to d
+    expect(d.z).toBeCloseTo(0.75, 9);
+    expect(separateCharacters(vec3(0, 0, 0), 0.4, vec3(2, 0, 0), 0.35)).toBe(false);
+    expect(separateCharacters(vec3(0, 0, 0), 0.4, vec3(0.1, 3, 0), 0.35)).toBe(false); // one stands far above
+    const e = vec3(1, 0, 1);
+    const f = vec3(1, 0, 1);
+    separateCharacters(e, 0.4, f, 0.4);
+    expect(e.x - f.x).toBeCloseTo(0.8, 9);
   });
 });

@@ -49,6 +49,8 @@ import { TerrainChunks } from './terrainChunks.js';
 import { Boulders, boulderCollider } from './boulders.js';
 import { createVillage } from './village.js';
 import { CharacterView } from './character.js';
+import { Villagers } from './npcs.js';
+import { buildVillageNav, defaultVillagers } from '@reality/npc-intelligence';
 import { dnaFromSeed } from '@reality/character-engine';
 import {
   TOUCH_STICK_X,
@@ -144,6 +146,7 @@ export interface TestWorld {
   playerBody(): Readonly<CharacterBody>;
   /** The player's animated body (replaced by `nextLook`). */
   character(): CharacterView;
+  villagers: Villagers;
   /** Seed number of the player's look (Character DNA). */
   look(): number;
   /** Switch the player to the next look (new DNA from the next seed). */
@@ -440,6 +443,19 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   world.add(player, RenderNodeC, playerNode);
   camera.snapTo(spawn.position);
 
+  // --- Villagers: five NPCs with daily routines (local state machines, no AI calls) ---
+  const villageNav = buildVillageNav(village);
+  const villagers = new Villagers(
+    scene,
+    world,
+    villageNav,
+    defaultVillagers(villageNav, seed),
+    clock,
+    groundHeight,
+    characterMaterial,
+    renderQuality,
+  );
+
   // --- Systems ---------------------------------------------------------------
   const actions = createPlayerActions();
   const keyboard = new KeyboardInput(actions);
@@ -447,6 +463,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   core
     .addFixedSystem(createPlayerInputSystem(actions, player, () => camera.yaw))
     .addFixedSystem({ name: 'world-clock', update: ({ dt }) => clock.advance(dt) })
+    .addFixedSystem(villagers.brainSystem())
     .addFixedSystem(createTransformSnapshotSystem())
     .addFixedSystem(
       createCharacterMovementSystem({
@@ -455,6 +472,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
         bounds: { minX: -WORLD_HALF_SIZE, maxX: WORLD_HALF_SIZE, minZ: -WORLD_HALF_SIZE, maxZ: WORLD_HALF_SIZE },
       }),
     )
+    .addFixedSystem(villagers.separationSystem(player))
     .addFrameSystem(createRenderSyncSystem())
     .addFrameSystem({
       // Animation follows what the simulation did: speed, vertical speed, ground contact.
@@ -467,6 +485,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
         );
       },
     })
+    .addFrameSystem({ name: 'npc-animation', update: ({ dt }) => villagers.update(dt) })
     .addFrameSystem({
       name: 'camera-follow',
       update: ({ dt }) => camera.follow(playerNode.position, dt),
@@ -510,6 +529,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     playerTransform: () => world.require(player, TransformC),
     playerBody: () => world.require(player, CharacterBodyC),
     character: () => character,
+    villagers,
     look: () => look,
     textures: () => {
       const detail = photoMaterialDetail(scene);
@@ -526,6 +546,7 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
       character = createCharacter();
     },
     dispose: () => {
+      villagers.dispose();
       character.dispose();
       keyboard.dispose();
       touch.dispose();

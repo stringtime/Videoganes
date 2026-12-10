@@ -11,6 +11,7 @@ import {
   type BodyGeometry,
   type CharacterDna,
   type LocomotionInput,
+  type LocomotionOptions,
   type Pose,
 } from '@reality/character-engine';
 import {
@@ -49,6 +50,8 @@ export class CharacterView {
     readonly dna: CharacterDna,
     name: string,
     material: PBRMaterial,
+    /** Overrides of the locomotion options (e.g. a shorter stride for slow walkers). */
+    locomotion: Partial<LocomotionOptions> = {},
   ) {
     this.geometry = buildBodyGeometry(dna);
     this.root = new TransformNode(`${name}-root`, scene);
@@ -88,7 +91,7 @@ export class CharacterView {
     // Poses never move a part more than about half a body height from the rest pose.
     this.mesh.getBoundingInfo().scale(1.5);
 
-    this.locomotion = new Locomotion(defaultLocomotionOptions(g.dimensions.hipHeight));
+    this.locomotion = new Locomotion({ ...defaultLocomotionOptions(g.dimensions.hipHeight), ...locomotion });
     this.applyPose();
   }
 

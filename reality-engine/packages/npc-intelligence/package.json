@@ -1,0 +1,21 @@
+{
+  "name": "@reality/npc-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NPC behaviour without a renderer and without AI calls: places and waypoint graph of a village, daily schedules, a per-NPC state machine that steers through the movement rules.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@reality/engine-core": "workspace:*",
+    "@reality/world-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@reality/terrain-engine": "workspace:*"
+  }
+}

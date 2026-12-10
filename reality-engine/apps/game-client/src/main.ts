@@ -30,6 +30,7 @@ export interface RealityDebugApi {
     boulders: number;
     time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
     biome: string;
+    npcs: { id: string; name: string; role: string; state: 'inside' | 'walking' | 'idle'; activity: string; place: string; visible: boolean; x: number; y: number; z: number }[];
     character: {
       look: number;
       height: number;
@@ -110,6 +111,25 @@ async function boot(): Promise<void> {
     const pct = (v: number): string => `${Math.round(v * 100)} %`;
     return `${BIOME_LABEL[world.biomes.dominant(x, z)]} (W ${pct(w.meadow)} · F ${pct(w.forest)} · H ${pct(w.highland)})`;
   };
+  const npcLabel = (): string => {
+    const npcs = world.villagers.info();
+    const outside = npcs.filter((n) => n.visible).length;
+    const walking = npcs.filter((n) => n.state === 'walking').length;
+    return `${outside} draußen (${walking} unterwegs) · ${npcs.length - outside} im Haus`;
+  };
+  // Name and activity of the villager next to the player.
+  const npcHint = document.getElementById('npc-hint');
+  let npcHintText = '';
+  runtime.events.on('frame:rendered', () => {
+    if (!npcHint) return;
+    const p = world.playerTransform().position;
+    const npc = world.villagers.nearest(p.x, p.z, 4);
+    const text = npc ? `${npc.name} · ${npc.role} – ${npc.state === 'walking' ? `unterwegs, ${npc.place}` : `${npc.activity}, ${npc.place}`}` : '';
+    if (text === npcHintText) return;
+    npcHintText = text;
+    npcHint.textContent = text;
+    npcHint.hidden = text === '';
+  });
   runtime.events.on('frame:rendered', () => {
     if (!overlay.visible) return;
     const p = world.playerTransform().position;
@@ -126,6 +146,7 @@ async function boot(): Promise<void> {
         world.environment.lighting.light.body === 'sun' ? 'Sonne' : 'Mond'
       } ${world.environment.lighting.sunElevation.toFixed(0)}°`,
       'Figur (K)': characterLabel(),
+      NPCs: npcLabel(),
       Biom: biomeLabel(p.x, p.z),
       Gelände: `LOD ${world.terrainChunks.levelCounts.join('/')} · ${(world.terrainChunks.vertexCount / 1000).toFixed(1)} k Vert.`,
       'Gras (G)': world.groundCover.enabled
@@ -238,6 +259,7 @@ async function boot(): Promise<void> {
       },
       biome: world.biomes.dominant(t.position.x, t.position.z),
       character: characterSnapshot(),
+      npcs: world.villagers.info(),
       textures: world.textures(),
       cameraDistance: world.camera.camera.radius,
       terrain: {

@@ -37,7 +37,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1018; }
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; background: #0b1018; text-align: center; padding: 24px;
 }
-#loading[hidden], #fatal[hidden], .help[hidden] { display: none; }
+#npc-hint {
+  position: fixed; left: 50%; top: max(84px, calc(env(safe-area-inset-top) + 84px)); transform: translateX(-50%); z-index: 2;
+  background: var(--panel); border-radius: 8px; padding: 8px 14px; font-size: 14px; color: var(--ink);
+  pointer-events: none; text-shadow: 0 1px 2px #0008; max-width: calc(100vw - 32px); text-align: center;
+}
+#loading[hidden], #fatal[hidden], .help[hidden], #npc-hint[hidden] { display: none; }
 #fatal h1 { font-size: 20px; margin: 0; }
 #fatal p { margin: 0; max-width: 560px; color: var(--muted); }
 #fatal #fatal-message { color: #ffb4a8; font-family: ui-monospace, monospace; font-size: 13px; }
@@ -88,3 +93,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1018; }
 }
 @media (max-width: 600px) and (any-pointer: coarse) { .reality-perf-overlay { top: 178px; } }
 @media (pointer: coarse) { .help { display: none; } }
+/* Touch: the overlay sits at the top; the hint goes between stick and buttons at the bottom. */
+@media (pointer: coarse) {
+  #npc-hint { top: auto; bottom: max(36px, calc(env(safe-area-inset-bottom) + 24px)); max-width: calc(100vw - 340px); font-size: 13px; }
+}

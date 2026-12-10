@@ -37,6 +37,7 @@ type Snapshot = {
   boulders: number;
   time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
   biome: string;
+  npcs: { id: string; name: string; role: string; state: 'inside' | 'walking' | 'idle'; activity: string; place: string; visible: boolean; x: number; y: number; z: number }[];
   character: { look: number; height: number; state: 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land'; weights: Record<string, number>; phase: number; vertices: number; bones: number };
   textures: { photoMaterials: number; normalMaps: number; armMaps: number; loading: number };
   groundCover: { enabled: boolean; patches: number; drawn: number };
@@ -357,6 +358,45 @@ test.describe('Milestone 1 – test world', () => {
     await page.keyboard.press('KeyT'); // back to ×1
     expect((await snapshot(page)).time.scale).toBe(1);
     await page.screenshot({ path: testInfo.outputPath('day.png') });
+    expect(errors).toEqual([]);
+  });
+
+  test('villagers: five NPCs follow their daily routine – asleep at night, at work by day, walk home at noon', async ({ page }, testInfo) => {
+    test.setTimeout(300_000);
+    // 2 a.m.: everybody is asleep at home (inside, not drawn).
+    let errors = await openWorld(page, '?renderer=webgl2&quality=low&time=2');
+    const night = await snapshot(page);
+    expect(night.npcs).toHaveLength(5);
+    expect(new Set(night.npcs.map((n) => n.name)).size).toBe(5);
+    for (const npc of night.npcs) expect(npc).toMatchObject({ state: 'inside', visible: false, activity: 'schläft' });
+    expect(errors).toEqual([]);
+
+    // Shortly before noon: all five are out at their places; at 12:00 Greta leaves the market for lunch at home.
+    errors = await openWorld(page, '?renderer=webgl2&quality=low&time=11.98');
+    const morning = await snapshot(page);
+    for (const npc of morning.npcs) {
+      expect(npc.visible).toBe(true);
+      expect(npc.state).toBe('idle');
+      // In the village (center 0/70, radius 30), standing on its leveled ground.
+      expect(Math.hypot(npc.x - 0, npc.z - 70)).toBeLessThan(31.5);
+      expect(Math.abs(npc.y - morning.npcs[0]!.y)).toBeLessThan(0.5);
+    }
+    const greta = morning.npcs.find((n) => n.id === 'greta')!;
+    expect(greta).toMatchObject({ activity: 'verkauft Brot', place: 'am Markt' });
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.npcs.find((n) => n.id === 'greta')?.state === 'walking', undefined, {
+      timeout: 60_000,
+    });
+    const walking = await snapshot(page);
+    expect(walking.npcs.find((n) => n.id === 'greta')).toMatchObject({ activity: 'isst zu Mittag', place: 'zu Hause', visible: true });
+    await page.waitForFunction(() => window.__REALITY__?.snapshot()?.npcs.find((n) => n.id === 'greta')?.state === 'inside', undefined, {
+      timeout: 240_000,
+      polling: 500,
+    });
+    const home = await snapshot(page);
+    const gretaHome = home.npcs.find((n) => n.id === 'greta')!;
+    expect(gretaHome.visible).toBe(false);
+    expect(Math.hypot(gretaHome.x - greta.x, gretaHome.z - greta.z)).toBeGreaterThan(5); // she really walked
+    await page.screenshot({ path: testInfo.outputPath('villagers.png') });
     expect(errors).toEqual([]);
   });
 
