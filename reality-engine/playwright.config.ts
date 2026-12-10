@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -20,6 +21,8 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined;
  */
 const target = (['dev', 'cdn'] as const).find((t) => t === process.env.E2E_TARGET) ?? 'preview';
 const port = { dev: 5173, preview: 4173, cdn: 4174 }[target];
+/** Game server of the multiplayer tests (tests/e2e/multiplayer.spec.ts). */
+export const GAME_SERVER_PORT = 2567;
 const serverCommand = {
   dev: 'pnpm --filter @reality/game-client dev',
   preview: 'pnpm --filter @reality/game-client preview',
@@ -58,7 +61,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: 'test-world.spec.ts',
+      testMatch: ['test-world.spec.ts', 'multiplayer.spec.ts'],
       use: { ...chromium, baseURL: `http://localhost:${port}` },
     },
     {
@@ -79,6 +82,19 @@ export default defineConfig({
       url: `http://localhost:${kohortePort}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+    },
+    {
+      // Game server for the multiplayer tests; serves the tested build for ?server=auto.
+      command: 'pnpm --filter @reality/game-server start',
+      url: `http://localhost:${GAME_SERVER_PORT}/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      env: {
+        PORT: String(GAME_SERVER_PORT),
+        HOST: '127.0.0.1',
+        START_HOURS: '10',
+        STATIC_DIR: target === 'dev' ? 'none' : resolve(`apps/game-client/${target === 'cdn' ? 'dist-cdn' : 'dist'}`),
+      },
     },
   ],
 });

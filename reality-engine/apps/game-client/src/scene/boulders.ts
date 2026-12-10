@@ -2,14 +2,12 @@ import { VertexData, type Scene } from '@reality/web-runtime/babylon';
 import type { RenderQuality } from '@reality/web-runtime';
 import { Random } from '@reality/engine-core';
 import type { BoulderInstance } from '@reality/world-engine';
-import { pbr } from './materials.js';
+import { TINT_GAIN, photoMaterial, photoUvScale, planarUv, scaleUvs } from './photoMaterials.js';
 import { TiledInstances } from './tiledInstances.js';
 import type { MeshData } from './villageGeometry.js';
 
 /** Edge length of a boulder tile (m). */
 export const BOULDER_TILE_SIZE = 48;
-/** The unit rock fills this share of its box (it is rounder than the box). */
-export const BOULDER_COLLIDER_SHRINK = 0.85;
 
 function linear(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -63,7 +61,8 @@ function icosphere(): { vertices: [number, number, number][]; faces: [number, nu
 /**
  * Unit boulder: a dented icosphere with flat-shaded faces, base at y = 0,
  * x/z within ±0.5 and top at y = 1 (instance matrices scale it to size).
- * Grey with slight per-face variation and a mossy tint on upward faces.
+ * Grey with slight per-face variation and a mossy tint on upward faces;
+ * planar UVs per face (unit space) for the rock photo texture.
  */
 export function rockGeometry(): MeshData {
   const rng = new Random('boulder');
@@ -87,7 +86,7 @@ export function rockGeometry(): MeshData {
 
   const stone = linear('#8a8680');
   const moss = linear('#6f7d55');
-  const mesh: MeshData = { positions: [], normals: [], colors: [], indices: [] };
+  const mesh: MeshData = { positions: [], normals: [], colors: [], indices: [], uvs: [] };
   for (const [a, b, c] of faces) {
     const p0 = unit[a]!;
     const p1 = unit[b]!;
@@ -109,6 +108,7 @@ export function rockGeometry(): MeshData {
       mesh.positions.push(p[0], p[1], p[2]);
       mesh.normals.push(n[0]!, n[1]!, n[2]!);
       mesh.colors.push(color[0]!, color[1]!, color[2]!, 1);
+      mesh.uvs!.push(...planarUv(p, n as [number, number, number]));
     }
     mesh.indices.push(base, base + 1, base + 2);
   }
@@ -126,30 +126,22 @@ export function boulderMatrices(boulders: readonly BoulderInstance[]): Float32Ar
   return buffer;
 }
 
-/** Axis-aligned collider box of a rotated boulder (shrunk: the rock is rounder than its box). */
-export function boulderCollider(b: BoulderInstance): { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } {
-  const c = Math.abs(Math.cos(b.yaw));
-  const s = Math.abs(Math.sin(b.yaw));
-  const hx = ((c * b.sizeX + s * b.sizeZ) / 2) * BOULDER_COLLIDER_SHRINK;
-  const hz = ((s * b.sizeX + c * b.sizeZ) / 2) * BOULDER_COLLIDER_SHRINK;
-  return { minX: b.x - hx, minY: b.y, minZ: b.z - hz, maxX: b.x + hx, maxY: b.y + b.sizeY * 0.95, maxZ: b.z + hz };
-}
-
 export class Boulders extends TiledInstances<BoulderInstance, 'rock'> {
   constructor(scene: Scene, boulders: readonly BoulderInstance[], renderQuality: RenderQuality) {
     const geometry = rockGeometry();
     const data = new VertexData();
     data.positions = geometry.positions;
     data.normals = geometry.normals;
-    data.colors = geometry.colors;
+    data.colors = geometry.colors.map((c, i) => (i % 4 === 3 ? c : c * TINT_GAIN)); // tints the normalized rock photo
+    const material = photoMaterial(scene, 'boulder', 'rock', { metersPerTile: 1.2 });
+    data.uvs = scaleUvs(geometry.uvs!, photoUvScale(material));
     data.indices = geometry.indices;
     super(scene, renderQuality, {
       name: 'boulders',
       items: boulders,
-      kinds: { rock: data },
+      kinds: { rock: [{ name: 'rock', geometry: data, material }] },
       kindOf: () => 'rock',
       matrices: boulderMatrices,
-      material: pbr(scene, 'boulder', '#ffffff', 0.95),
       tileSize: BOULDER_TILE_SIZE,
       shadowMargin: 4,
     });

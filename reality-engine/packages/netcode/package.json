@@ -1,0 +1,18 @@
+{
+  "name": "@reality/netcode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transport-independent netcode: the wire protocol of the world room, input validation and rate limiting, client-side prediction with reconciliation, snapshot interpolation and server time estimation.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@reality/engine-core": "workspace:*",
+    "@reality/shared-game-logic": "workspace:*"
+  }
+}

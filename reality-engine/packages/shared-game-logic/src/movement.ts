@@ -64,6 +64,30 @@ export function resolveCircleBox(position: Vec3, radius: number, box: Readonly<S
 }
 
 /**
+ * Push two characters (vertical cylinders of height 1.8 m) apart on the XZ
+ * plane. `shareA` of the overlap moves `a`, the rest moves `b`.
+ * Returns true if they overlapped.
+ */
+export function separateCharacters(a: Vec3, radiusA: number, b: Vec3, radiusB: number, shareA = 0.5): boolean {
+  if (Math.abs(a.y - b.y) >= 1.8) return false;
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  const min = radiusA + radiusB;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= min * min) return false;
+  const dist = Math.sqrt(distSq);
+  // Exactly on top of each other: separate along +X (deterministic).
+  const nx = dist > 1e-9 ? dx / dist : 1;
+  const nz = dist > 1e-9 ? dz / dist : 0;
+  const overlap = min - dist;
+  a.x += nx * overlap * shareA;
+  a.z += nz * overlap * shareA;
+  b.x -= nx * overlap * (1 - shareA);
+  b.z -= nz * overlap * (1 - shareA);
+  return true;
+}
+
+/**
  * Advance one character by one fixed step. Mutates `transform` and `body`.
  * Pure with respect to its inputs: same inputs → same result (deterministic),
  * which is what server authority and client prediction require.

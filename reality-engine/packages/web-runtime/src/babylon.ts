@@ -22,6 +22,7 @@ export { Scene } from '@babylonjs/core/scene.js';
 export { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 export { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 export { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
+export { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 // Thin instances: one draw call for thousands of copies (trees, rocks, …).
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 export type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
@@ -43,8 +44,6 @@ export { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js
 export { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
 export { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
 export { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js';
-// Per-instance vertex attributes (instance colours, e.g. hit flashes).
-export { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 
 // Math
 export { Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';

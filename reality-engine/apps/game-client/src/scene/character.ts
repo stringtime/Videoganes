@@ -11,6 +11,7 @@ import {
   type BodyGeometry,
   type CharacterDna,
   type LocomotionInput,
+  type LocomotionOptions,
   type Pose,
 } from '@reality/character-engine';
 import {
@@ -24,6 +25,9 @@ import {
   type PBRMaterial,
   type Scene,
 } from '@reality/web-runtime/babylon';
+
+/** DNA seed of look number `n`: the same number always gives the same character. */
+export const lookSeed = (n: number): string => `look-${n}`;
 
 /**
  * One animated character in the scene: a vertex-colored low-poly body built
@@ -49,6 +53,8 @@ export class CharacterView {
     readonly dna: CharacterDna,
     name: string,
     material: PBRMaterial,
+    /** Overrides of the locomotion options (e.g. a shorter stride for slow walkers). */
+    locomotion: Partial<LocomotionOptions> = {},
   ) {
     this.geometry = buildBodyGeometry(dna);
     this.root = new TransformNode(`${name}-root`, scene);
@@ -80,7 +86,7 @@ export class CharacterView {
     this.mesh = new Mesh(`${name}-body`, scene);
     data.applyToMesh(this.mesh, false);
     this.mesh.skeleton = this.skeleton;
-    this.mesh.numBoneInfluencers = 1;
+    this.mesh.numBoneInfluencers = 2;
     this.mesh.parent = this.root;
     this.mesh.material = material;
     this.mesh.isPickable = false;
@@ -88,7 +94,7 @@ export class CharacterView {
     // Poses never move a part more than about half a body height from the rest pose.
     this.mesh.getBoundingInfo().scale(1.5);
 
-    this.locomotion = new Locomotion(defaultLocomotionOptions(g.dimensions.hipHeight));
+    this.locomotion = new Locomotion({ ...defaultLocomotionOptions(g.dimensions.hipHeight), ...locomotion });
     this.applyPose();
   }
 

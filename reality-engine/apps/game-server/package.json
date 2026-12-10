@@ -1,0 +1,28 @@
+{
+  "name": "@reality/game-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Authoritative multiplayer server (Colyseus): runs the test world's movement rules, villagers and world clock; clients predict and interpolate.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18.30",
+    "@colyseus/schema": "5.0.53",
+    "@colyseus/ws-transport": "0.18.5",
+    "@reality/engine-core": "workspace:*",
+    "@reality/netcode": "workspace:*",
+    "@reality/npc-intelligence": "workspace:*",
+    "@reality/shared-game-logic": "workspace:*",
+    "@reality/test-world": "workspace:*",
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "0.18.10",
+    "@types/express": "^5.0.6",
+    "tsx": "^4.23.15"
+  }
+}
