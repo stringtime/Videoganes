@@ -1,6 +1,19 @@
 import { Random } from '@reality/engine-core';
-import type { TreeKind } from '@reality/world-engine';
-import type { MeshData } from './villageGeometry.js';
+import type { TreeKind } from './vegetation.js';
+
+/**
+ * Renderer-free indexed triangle mesh: positions/normals xyz, colors rgba,
+ * uvs (meters for bark, atlas space for foliage). Structurally identical to
+ * the game client's MeshData, so it feeds Babylon's VertexData directly.
+ */
+export interface TreeMesh {
+  positions: number[];
+  normals: number[];
+  colors: number[];
+  indices: number[];
+  uvs?: number[];
+}
+type MeshData = TreeMesh;
 
 type Vec3 = [number, number, number];
 
@@ -13,7 +26,7 @@ export interface UvRect {
 }
 
 /**
- * Layout of the foliage atlas (see foliageTexture.ts), as canvas pixel
+ * Layout of the foliage atlas (painted by web-runtime's createFoliageTexture), as canvas pixel
  * rectangles of a 1024 × 1024 image, top row first. UV v is 1 at the top row.
  */
 export const FOLIAGE_ATLAS_SIZE = 1024;
@@ -178,9 +191,9 @@ function addRevolved(mesh: MeshData, y0: number, y1: number, radiusAt: (t: numbe
 
 export interface TreeGeometry {
   /** Bark: trunk (and limbs), UVs in meters. */
-  trunk: MeshData;
+  trunk: TreeMesh;
   /** Foliage: alpha-tested cards around an opaque core, UVs in the foliage atlas. */
-  crown: MeshData;
+  crown: TreeMesh;
 }
 
 const WHITE: Vec3 = [1, 1, 1];
@@ -276,6 +289,108 @@ function append(target: MeshData, source: MeshData): void {
   target.colors.push(...source.colors);
   target.uvs!.push(...source.uvs!);
   target.indices.push(...source.indices.map((i) => i + offset));
+}
+
+function translate(mesh: MeshData, d: Vec3): MeshData {
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    mesh.positions[i]! += d[0];
+    mesh.positions[i + 1]! += d[1];
+    mesh.positions[i + 2]! += d[2];
+  }
+  return mesh;
+}
+
+/** Rain-forest trees: a tall canopy emergent and a smaller understory tree. */
+export type TropicalTreeKind = 'canopy' | 'understory';
+
+interface TropicalShape {
+  trunkTop: number;
+  r0: number;
+  r1: number;
+  buttresses: number;
+  limbs: number;
+  limbReach: [number, number];
+  limbRise: [number, number];
+  /** Leaf clump radius (xz) at each limb end; the top clump is 1.2× as wide. */
+  clump: number;
+  cardsPerClump: number;
+  cardSize: [number, number];
+}
+
+const TROPICAL: Record<TropicalTreeKind, TropicalShape> = {
+  canopy: { trunkTop: 11, r0: 0.45, r1: 0.26, buttresses: 4, limbs: 5, limbReach: [2.4, 3.6], limbRise: [1.2, 2.0], clump: 1.9, cardsPerClump: 17, cardSize: [1.1, 1.5] },
+  understory: { trunkTop: 4.6, r0: 0.22, r1: 0.13, buttresses: 0, limbs: 3, limbReach: [1.1, 1.7], limbRise: [0.8, 1.3], clump: 1.3, cardsPerClump: 15, cardSize: [0.8, 1.05] },
+};
+
+/**
+ * Rain-forest tree at scale 1, base at y = 0 (deterministic): straight trunk
+ * (the canopy tree with buttress roots), limbs fanning out near the top and a
+ * wide, flat, umbrella crown built from leaf clumps (alpha-tested cards
+ * around opaque flattened cores) at the limb ends and on top.
+ */
+export function buildTropicalTreeGeometry(kind: TropicalTreeKind): TreeGeometry {
+  const shape = TROPICAL[kind];
+  const rng = new Random(`tree-tropical-${kind}`);
+  const trunk = emptyMesh();
+  const crown = emptyMesh();
+  const top = shape.trunkTop;
+  addTube(trunk, [0, -0.3, 0], [0, top, 0], shape.r0, shape.r1, 10, WHITE);
+  // Buttress roots: flaring struts from the lower trunk into the ground.
+  for (let i = 0; i < shape.buttresses; i++) {
+    const a = (i / shape.buttresses) * Math.PI * 2 + rng.range(-0.35, 0.35);
+    const out = rng.range(1.0, 1.5);
+    addTube(trunk, [Math.cos(a) * out, -0.3, Math.sin(a) * out], [Math.cos(a) * 0.15, rng.range(1.8, 2.6), Math.sin(a) * 0.15], 0.2, 0.08, 5, WHITE);
+  }
+
+  // Clump centres: the end of every limb and one above the trunk.
+  const clumps: Array<{ c: Vec3; r: number }> = [];
+  const phase = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < shape.limbs; i++) {
+    const a = phase + (i / shape.limbs) * Math.PI * 2 + rng.range(-0.3, 0.3);
+    const reach = rng.range(shape.limbReach[0], shape.limbReach[1]);
+    const start: Vec3 = [0, top - rng.range(0.4, 1.4), 0];
+    const end: Vec3 = [Math.cos(a) * reach, start[1] + rng.range(shape.limbRise[0], shape.limbRise[1]), Math.sin(a) * reach];
+    addTube(trunk, start, end, shape.r1 * 0.75, shape.r1 * 0.3, 6, WHITE);
+    clumps.push({ c: [end[0], end[1] + 0.35, end[2]], r: shape.clump * rng.range(0.85, 1.1) });
+  }
+  clumps.push({ c: [0, top + 1.3, 0], r: shape.clump * 1.2 });
+
+  // One light volume for the whole crown, so all clumps shade as one canopy.
+  let reachMax = 0;
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  for (const { c, r } of clumps) {
+    reachMax = Math.max(reachMax, Math.hypot(c[0], c[2]) + r);
+    yMin = Math.min(yMin, c[1] - r * 0.55);
+    yMax = Math.max(yMax, c[1] + r * 0.55);
+  }
+  const lightCentre: Vec3 = [0, (yMin + yMax) / 2, 0];
+  const lightScale: Vec3 = [reachMax, (yMax - yMin) / 2 + 0.5, reachMax];
+
+  const core = regionUv('coreBroadleaf');
+  const leaves = regionUv('broadleaf');
+  for (const { c, r } of clumps) {
+    const height = r * 0.55;
+    // Opaque, flattened core keeps the clump closed at a distance.
+    const coreMesh = emptyMesh();
+    addRevolved(coreMesh, -height * 0.6, height * 0.6, (t) => Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) * r * 0.62, 6, 10, core, [0.78, 0.8, 0.74]);
+    append(crown, translate(coreMesh, c));
+    for (let i = 0; i < shape.cardsPerClump; i++) {
+      // Mostly the upper and outer part: the canopy is lit from above.
+      const dir = normalize([rng.range(-1, 1), rng.range(-0.55, 1), rng.range(-1, 1)]);
+      const reach = rng.range(0.55, 1.0);
+      const p: Vec3 = [c[0] + dir[0] * r * reach, c[1] + dir[1] * height * reach, c[2] + dir[2] * r * reach];
+      const size = rng.range(shape.cardSize[0], shape.cardSize[1]);
+      const yaw = rng.range(0, Math.PI * 2);
+      // Flatter cards than the temperate broadleaf: a layered, umbrella-like crown.
+      const tilt = rng.range(0.5, 1.45) * (rng.chance(0.5) ? 1 : -1);
+      const u: Vec3 = [Math.cos(yaw) * size, 0, Math.sin(yaw) * size];
+      const v: Vec3 = scale(normalize([-Math.sin(yaw) * Math.sin(tilt), Math.cos(tilt), Math.cos(yaw) * Math.sin(tilt)]), size * 0.95);
+      const shade = rng.range(0.78, 1.1);
+      addCard(crown, p, u, v, leaves, lightCentre, lightScale, [shade * rng.range(0.88, 0.98), shade, shade * rng.range(0.8, 0.92)]);
+    }
+  }
+  return { trunk, crown };
 }
 
 /** Tree of one kind at scale 1, base at y = 0 (deterministic). */

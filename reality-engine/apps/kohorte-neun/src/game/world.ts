@@ -25,8 +25,16 @@ import {
 import { Random, vec3 } from '@reality/engine-core';
 import type { StaticBox } from '@reality/shared-game-logic';
 import { buildTerrainMeshData } from '@reality/terrain-engine';
-import { groupIntoTiles, scatterPoints } from '@reality/world-engine';
-import { DaylightEnvironment, createNormalMap, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
+import {
+  FOLIAGE_ATLAS_SIZE,
+  FOLIAGE_REGIONS,
+  buildTropicalTreeGeometry,
+  groupIntoTiles,
+  scatterPoints,
+  type TreeMesh,
+  type TropicalTreeKind,
+} from '@reality/world-engine';
+import { DaylightEnvironment, createFoliageTexture, createNormalMap, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
 import type { MissionDef, Theme, WallDef } from './data.js';
 import { buildValley, jungleFlats, rectDistance, type Valley } from './jungleTerrain.js';
 import { TINT_GAIN, photoMaterial, scaleUvs, type PhotoOptions, type PhotoSlot } from './photo.js';
@@ -79,6 +87,17 @@ export interface MissionWorld {
 }
 
 const linear = (hex: string): Color3 => Color3.FromHexString(hex).toLinearSpace();
+
+/** Babylon vertex data from an engine mesh, its UVs scaled (photo repeat baked in, no texture matrix). */
+function meshVertexData(mesh: TreeMesh, uvScale: number): VertexData {
+  const data = new VertexData();
+  data.positions = mesh.positions;
+  data.normals = mesh.normals;
+  data.colors = mesh.colors;
+  if (mesh.uvs) data.uvs = scaleUvs(mesh.uvs, uvScale);
+  data.indices = mesh.indices;
+  return data;
+}
 
 function boxCollider(cx: number, cz: number, w: number, d: number, h: number, base = 0, top = h): StaticBox {
   return { min: vec3(cx - w / 2, base, cz - d / 2), max: vec3(cx + w / 2, top, cz + d / 2) };
@@ -432,61 +451,58 @@ function buildJungle(
   });
   b.instanced('moss-caps', CreateBox('moss-caps', { size: 1 }, scene), b.pbr('moss', '#3e5c2c', 0.95), caps, true);
 
-  // --- trees: geometry shared by the playable area and the ridges
-  const crownColors = ['#2b4a22', '#355a28', '#24401c', '#3e6a2c'].map(linear);
-  const trunkGeo = CreateCylinder('trunk-geo', { diameterTop: 0.52, diameterBottom: 0.84, height: 1, tessellation: 8 }, scene);
-  trunkGeo.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
-  const crownGeo = CreateIcoSphere('crown-geo', { radius: 1, subdivisions: 1, flat: true }, scene);
-  // Bark photo: ~2 repeats around the trunk, 6 along it (trunks are 9–20 m tall instances).
-  const trunkUvs = trunkGeo.getVerticesData(VertexBuffer.UVKind);
-  if (trunkUvs) trunkGeo.setVerticesData(VertexBuffer.UVKind, scaleUvs(trunkUvs, 2, 6), false);
+  // --- trees: rain-forest trees from the world engine (bark tubes + leaf-card crowns),
+  // shared by the playable area and the ridges
+  const kinds = ['canopy', 'understory'] as const satisfies readonly TropicalTreeKind[];
+  const geometry = { canopy: buildTropicalTreeGeometry('canopy'), understory: buildTropicalTreeGeometry('understory') };
   const barkMat = b.photo('bark', 'bark-broadleaf', { environmentIntensity: 0.7 });
-  const crownMat = b.pbr('crowns', '#ffffff', 0.85);
-  crownMat.albedoColor = Color3.White();
-  type TreeParts = { trunks: Array<{ m: Matrix }>; crowns: Array<{ m: Matrix; c: Color3 }>; roots: Array<{ m: Matrix }>; vines: Array<{ m: Matrix }> };
-  const parts = (): TreeParts => ({ trunks: [], crowns: [], roots: [], vines: [] });
-  const tree = (into: TreeParts, random: Random, x: number, z: number, big: boolean, crownCount: number): void => {
-    const y = ground(x, z) - 0.3;
-    const h = big ? random.range(15, 20) : random.range(9, 14);
-    const s = big ? 1.5 : 1;
-    into.trunks.push({ m: trs(x, y, z, random.range(0, 6), s, h, s) });
-    for (let k = 0; k < crownCount; k++) {
-      const r = random.range(2.2, 3.6) * (big ? 1.5 : 1);
-      into.crowns.push({
-        m: trs(x + random.range(-1.6, 1.6), y + h - random.range(0, 2.5) + k * 0.4, z + random.range(-1.6, 1.6), random.range(0, 6), r, r * random.range(0.45, 0.65), r),
-        c: crownColors[(k + Math.floor(random.range(0, 4))) % 4]!,
-      });
+  const leafMat = foliageMaterial(scene, 'tree-leaves', createFoliageTexture(scene, { size: FOLIAGE_ATLAS_SIZE, regions: FOLIAGE_REGIONS }));
+  leafMat.alphaCutOff = 0.45;
+  leafMat.environmentIntensity = 0.6;
+  leafMat.albedoColor = new Color3(0.82, 1, 0.78); // deep, humid green
+  // Per-tree leaf tints (multiplied with the card colors): fresh, olive, dark, yellowish.
+  const leafTints = [new Color3(1, 1, 1), new Color3(0.86, 0.9, 0.72), new Color3(0.7, 0.8, 0.66), new Color3(1.05, 1.02, 0.78)];
+  // Bark photo: one repeat per 1.2 m (tube UVs are in meters).
+  const trunkData = (kind: TropicalTreeKind): VertexData => meshVertexData(geometry[kind].trunk, 1 / 1.2);
+  const crownData = (kind: TropicalTreeKind): VertexData => meshVertexData(geometry[kind].crown, 1);
+  type TreeParts = Record<TropicalTreeKind, Array<{ m: Matrix; c: Color3 }>> & { vines: Array<{ m: Matrix }> };
+  const parts = (): TreeParts => ({ canopy: [], understory: [], vines: [] });
+  const tree = (into: TreeParts, random: Random, x: number, z: number, kind: TropicalTreeKind, scale: number, vines: number): void => {
+    const y = ground(x, z) - 0.1;
+    into[kind].push({ m: trs(x, y, z, random.range(0, Math.PI * 2), scale, scale, scale), c: leafTints[Math.floor(random.range(0, leafTints.length))]! });
+    // Lianas hanging from the crown.
+    const crownBase = (kind === 'canopy' ? 10.5 : 4.5) * scale;
+    for (let k = 0; k < vines; k++) {
+      const a = random.range(0, Math.PI * 2);
+      const d = random.range(1, 2.6) * scale;
+      into.vines.push({ m: trs(x + Math.cos(a) * d, y + crownBase, z + Math.sin(a) * d, 0, 1, random.range(3, crownBase - 1.5), 1) });
     }
-    if (crownCount < 3) return;
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.57 + random.range(-0.3, 0.3);
-      const rx = x + Math.sin(a) * 0.45;
-      const rz = z + Math.cos(a) * 0.45;
-      into.roots.push({ m: trs(rx, ground(rx, rz) + 0.4, rz, a, 0.35, 1.1, 0.9, 0.45) });
+  };
+  // Thin-instance buffers live on the geometry: every mesh gets its own vertex data.
+  const add = (name: string, data: VertexData, material: PBRMaterial, items: Array<{ m: Matrix; c?: Color3 }>, shadow: boolean): Mesh => {
+    const mesh = new Mesh(name, scene);
+    data.applyToMesh(mesh);
+    return b.instanced(name, mesh, material, items, shadow);
+  };
+  const addTrees = (id: string, into: TreeParts, shadow: boolean): void => {
+    for (const kind of kinds) {
+      if (into[kind].length === 0) continue;
+      add(`${id}trunks-${kind}`, trunkData(kind), barkMat, into[kind].map((t) => ({ m: t.m })), shadow).thinInstanceRefreshBoundingInfo(false);
+      add(`${id}crowns-${kind}`, crownData(kind), leafMat, into[kind], shadow).thinInstanceRefreshBoundingInfo(false);
     }
-    for (let k = 0; k < 3; k++) into.vines.push({ m: trs(x + random.range(-1.5, 1.5), y + h - 4, z + random.range(-1.5, 1.5), 0, 1, random.range(3, 6), 1) });
   };
 
-  // Inside the playable area: full trees with colliders (cover and obstacles).
+  // Inside the playable area: canopy trees with colliders (cover and obstacles).
   const inner = parts();
   const treeRng = rng.fork('trees');
   let trees = 0;
   b.scatter(52, 3, treeRng, (x, z) => {
-    tree(inner, treeRng, x, z, false, 4);
+    const understory = treeRng.chance(0.3);
+    tree(inner, treeRng, x, z, understory ? 'understory' : 'canopy', understory ? treeRng.range(1.1, 1.4) : treeRng.range(0.72, 0.95), 3);
     b.boxes.push(b.collider(x, z, TREE_COLLIDER * 2, TREE_COLLIDER * 2, 9));
     trees++;
   });
-  // Thin-instance buffers live on the geometry: every mesh gets its own copy.
-  const trunkData = VertexData.ExtractFromMesh(trunkGeo);
-  const crownData = VertexData.ExtractFromMesh(crownGeo);
-  const clone = (mesh: Mesh, name: string): Mesh => {
-    const copy = new Mesh(name, scene);
-    (mesh === trunkGeo ? trunkData : crownData).applyToMesh(copy);
-    return copy;
-  };
-  b.instanced('trunks', clone(trunkGeo, 'trunks'), barkMat, inner.trunks, true);
-  b.instanced('crowns', clone(crownGeo, 'crowns'), crownMat, inner.crowns, true);
-  b.instanced('roots', CreateCylinder('roots', { diameterTop: 0, diameterBottom: 2, height: 1, tessellation: 5 }, scene), b.pbr('roots', '#463624', 0.95), inner.roots, true);
+  addTrees('', inner, true);
   const vine = CreateCylinder('vines', { diameter: 0.06, height: 1, tessellation: 4 }, scene);
   vine.bakeTransformIntoVertices(Matrix.Translation(0, -0.5, 0));
   b.instanced('vines', vine, b.pbr('vines', '#2e4a20'), inner.vines, false);
@@ -506,15 +522,14 @@ function buildJungle(
   for (const tile of groupIntoTiles(ridge, JUNGLE_TILE)) {
     const into = parts();
     const tileRng = new Random(`${outerSeed}:${tile.column}:${tile.row}`);
-    for (const p of tile.items) tree(into, tileRng, p.x, p.z, p.u < 0.7, p.v < 0.5 ? 2 : 3);
+    for (const p of tile.items) {
+      if (p.u < 0.7) tree(into, tileRng, p.x, p.z, 'canopy', 0.9 + p.v * 0.4, 0);
+      else tree(into, tileRng, p.x, p.z, 'understory', 1 + p.v * 0.4, 0);
+    }
     trees += tile.items.length;
     const nearValley = rectDistance(tile.minX + tile.size / 2, tile.minZ + tile.size / 2, { x0: 0, z0: 0, x1: W, z1: D }) < tile.size * 0.75;
-    const id = `${tile.column}:${tile.row}`;
-    b.instanced(`ridge-trunks-${id}`, clone(trunkGeo, `ridge-trunks-${id}`), barkMat, into.trunks, nearValley).thinInstanceRefreshBoundingInfo(false);
-    b.instanced(`ridge-crowns-${id}`, clone(crownGeo, `ridge-crowns-${id}`), crownMat, into.crowns, nearValley).thinInstanceRefreshBoundingInfo(false);
+    addTrees(`ridge-${tile.column}:${tile.row}-`, into, nearValley);
   }
-  trunkGeo.dispose();
-  crownGeo.dispose();
 
   // --- ground cover: ferns and grass tufts, density by quality tier, tiled for culling
   const density = b.quality.profile?.groundCover.density ?? 0.7;

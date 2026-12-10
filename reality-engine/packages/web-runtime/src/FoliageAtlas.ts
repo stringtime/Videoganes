@@ -1,9 +1,24 @@
-import { RawTexture, Texture, type Scene } from '@reality/web-runtime/babylon';
+import { RawTexture, Texture, type Scene } from './babylon.js';
 import { Random } from '@reality/engine-core';
-import { FOLIAGE_ATLAS_SIZE, FOLIAGE_REGIONS } from './treeGeometry.js';
 
 type Ctx = CanvasRenderingContext2D;
-type Rect = { x: number; y: number; w: number; h: number };
+type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+
+/**
+ * Where the atlas regions lie, as canvas pixel rectangles (top row first).
+ * The world engine's tree geometry defines the layout (FOLIAGE_ATLAS_SIZE /
+ * FOLIAGE_REGIONS); it is passed in so web-runtime stays independent of it.
+ */
+export interface FoliageAtlasLayout {
+  size: number;
+  regions: {
+    broadleaf: Rect;
+    coniferA: Rect;
+    coniferB: Rect;
+    coreBroadleaf: Rect;
+    coreConifer: Rect;
+  };
+}
 
 const hsl = (h: number, s: number, l: number, a = 1): string => `hsla(${h.toFixed(1)}, ${s.toFixed(1)}%, ${l.toFixed(1)}%, ${a})`;
 
@@ -169,18 +184,19 @@ function coniferSpray(ctx: Ctx, rng: Random, r: Rect, opaque: boolean): void {
  * crown cards, opaque foliage for the crown cores. Transparent pixels get the
  * color of the nearest foliage (dilated) so mipmaps do not darken the edges.
  */
-export function createFoliageTexture(scene: Scene): RawTexture {
-  const size = FOLIAGE_ATLAS_SIZE;
+export function createFoliageTexture(scene: Scene, layout: FoliageAtlasLayout): RawTexture {
+  const size = layout.size;
+  const regions = layout.regions;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const rng = new Random('foliage-atlas');
-  broadleafCluster(ctx, rng.fork('broadleaf'), FOLIAGE_REGIONS.broadleaf, false);
-  coniferSpray(ctx, rng.fork('conifer-a'), FOLIAGE_REGIONS.coniferA, false);
-  coniferSpray(ctx, rng.fork('conifer-b'), FOLIAGE_REGIONS.coniferB, false);
-  broadleafCluster(ctx, rng.fork('core-broadleaf'), FOLIAGE_REGIONS.coreBroadleaf, true);
-  coniferSpray(ctx, rng.fork('core-conifer'), FOLIAGE_REGIONS.coreConifer, true);
+  broadleafCluster(ctx, rng.fork('broadleaf'), regions.broadleaf, false);
+  coniferSpray(ctx, rng.fork('conifer-a'), regions.coniferA, false);
+  coniferSpray(ctx, rng.fork('conifer-b'), regions.coniferB, false);
+  broadleafCluster(ctx, rng.fork('core-broadleaf'), regions.coreBroadleaf, true);
+  coniferSpray(ctx, rng.fork('core-conifer'), regions.coreConifer, true);
 
   const image = ctx.getImageData(0, 0, size, size).data;
   // Un-premultiply is not needed (getImageData returns straight alpha); fill

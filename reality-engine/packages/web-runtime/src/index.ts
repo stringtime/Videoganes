@@ -70,6 +70,7 @@ export { BrowserRuntime, type BrowserRuntimeOptions, type RuntimeEvents } from '
 export { GamepadInput } from './GamepadInput.js';
 export { PAD_BUTTONS, lookCurve, padControl, radialDeadzone, triggerPressed, type PadButton, type Stick } from './gamepadMath.js';
 export { createNormalMap } from './ProceduralTextures.js';
+export { createFoliageTexture, type FoliageAtlasLayout } from './FoliageAtlas.js';
 export { heightToNormal } from './normalMap.js';
 export {
   TouchControls,

@@ -2,7 +2,7 @@
   "name": "@reality/kohorte-neun",
   "version": "0.1.0",
   "private": true,
-  "description": "Kohorte Neun II – first-person squad shooter on REALITY ENGINE (missions 1–3).",
+  "description": "Kohorte Neun II \u2013 first-person squad shooter on REALITY ENGINE (missions 1\u20133).",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.1",
+    "@reality/character-engine": "workspace:*",
     "@reality/engine-core": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
     "@reality/terrain-engine": "workspace:*",

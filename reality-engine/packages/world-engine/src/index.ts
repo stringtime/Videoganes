@@ -29,3 +29,16 @@ export {
 } from './groundCover.js';
 export { BiomeMap, DEFAULT_BIOMES, type Biome, type BiomeOptions, type BiomeWeights } from './biomes.js';
 export { DEFAULT_BOULDERS, planBoulders, type BoulderInstance, type BoulderOptions } from './boulders.js';
+export {
+  FOLIAGE_ATLAS_SIZE,
+  FOLIAGE_REGIONS,
+  addTube,
+  buildTreeGeometry,
+  buildTropicalTreeGeometry,
+  regionUv,
+  type FoliageRegion,
+  type TreeGeometry,
+  type TreeMesh,
+  type TropicalTreeKind,
+  type UvRect,
+} from './treeGeometry.js';

@@ -20,4 +20,4 @@ Maps per folder: `albedo.jpg` (sRGB), `normal.jpg` (OpenGL convention), `arm.jpg
 (red = ambient occlusion, green = roughness, blue = metalness).
 
 The tree foliage is not a photo texture: it is drawn at startup from a fixed seed
-(`apps/game-client/src/scene/foliageTexture.ts`).
+(`packages/web-runtime/src/FoliageAtlas.ts`).

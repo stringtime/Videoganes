@@ -71,13 +71,13 @@ import { Hud, type MarkerSpec } from './hud.js';
 import {
   buildEnemy,
   buildShuttle,
-  buildSoldier,
   buildViewModel,
   createModelMaterials,
   type ModelInstance,
   type ModelTemplate,
 } from './models.js';
 import { Music } from './music.js';
+import { SoldierTemplate } from './soldierFigure.js';
 import { combatTarget } from './musicMath.js';
 import { Overlay } from './overlay.js';
 import { buildMissionWorld, type MissionWorld } from './world.js';
@@ -246,7 +246,7 @@ export class KohorteGame {
   /** A touch screen is the main input (tablet, phone): no pointer lock, on-screen controls. */
   private touchMode = false;
   private readonly rng: Random;
-  private readonly templates: Record<EnemyKind | SquadKey, ModelTemplate>;
+  private readonly templates: Record<EnemyKind, ModelTemplate> & Record<SquadKey, SoldierTemplate>;
   private readonly controller = new AbortController();
   private boxes: StaticBox[] = [];
   private readonly boxEntities = new Map<StaticBox, Entity>();
@@ -313,15 +313,16 @@ export class KohorteGame {
     // --- Models -------------------------------------------------------------
     const materials = createModelMaterials(scene);
     this.templates = {
-      kessel: buildSoldier(scene, materials, 'kessel', SQUAD.kessel),
-      funke: buildSoldier(scene, materials, 'funke', SQUAD.funke, 'antenna'),
-      nadel: buildSoldier(scene, materials, 'nadel', SQUAD.nadel, 'sniper'),
+      kessel: new SoldierTemplate(scene, materials, SQUAD.kessel),
+      funke: new SoldierTemplate(scene, materials, SQUAD.funke, 'antenna'),
+      nadel: new SoldierTemplate(scene, materials, SQUAD.nadel, 'sniper'),
       trooper: buildEnemy(scene, materials, 'trooper'),
       charger: buildEnemy(scene, materials, 'charger'),
       turret: buildEnemy(scene, materials, 'turret'),
       brute: buildEnemy(scene, materials, 'brute'),
     };
-    for (const template of Object.values(this.templates)) template.enableTint();
+    // Enemies are instanced primitives (tint per instance); the squad are skinned figures.
+    for (const kind of ['trooper', 'charger', 'turret', 'brute'] as const) this.templates[kind].enableTint();
     this.shuttle = buildShuttle(scene, materials);
     this.buildWorld(0);
 
@@ -1573,6 +1574,10 @@ export class KohorteGame {
       }
       u.visualFace = lerpAngle(u.visualFace, u.face, Math.min(1, dt * 10));
       m.root.rotation.y = u.visualFace;
+      if (m.update) {
+        const v = u.body.velocity;
+        m.update(u.health.down ? 0 : Math.hypot(v.x, v.z), dt);
+      }
       const swing = Math.sin(u.walk * 2.2) * 0.6;
       for (const [key, node] of m.pivots) {
         if (key === 'head') continue;
@@ -1602,6 +1607,7 @@ export class KohorteGame {
     const world = this.world!;
     world.update({ t, holdActive: playing && o?.kind === 'hold' });
     if (this.captive) {
+      this.captive.update?.(0, dt);
       const cp = this.captive.root;
       cp.rotation.y = lerpAngle(cp.rotation.y, yawTo(cp.position.x, cp.position.z, px, pz), Math.min(1, dt * 2));
     }

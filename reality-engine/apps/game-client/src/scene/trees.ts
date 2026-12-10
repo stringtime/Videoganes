@@ -1,10 +1,8 @@
 import { PBRMaterial, VertexData, type Scene } from '@reality/web-runtime/babylon';
-import type { RenderQuality } from '@reality/web-runtime';
-import type { TreeInstance, TreeKind } from '@reality/world-engine';
+import { createFoliageTexture, type RenderQuality } from '@reality/web-runtime';
+import { FOLIAGE_ATLAS_SIZE, FOLIAGE_REGIONS, buildTreeGeometry, type TreeInstance, type TreeKind } from '@reality/world-engine';
 import { TiledInstances, type InstancePart } from './tiledInstances.js';
 import { photoMaterial, photoUvScale, scaleUvs } from './photoMaterials.js';
-import { createFoliageTexture } from './foliageTexture.js';
-import { buildTreeGeometry } from './treeGeometry.js';
 import type { MeshData } from './villageGeometry.js';
 
 /** Edge length of a forest tile (m): the unit of frustum culling and shadow selection. */
@@ -29,7 +27,7 @@ function vertexData(mesh: MeshData, uvScale = 1): VertexData {
  */
 function foliageMaterial(scene: Scene): PBRMaterial {
   const material = new PBRMaterial('tree-foliage', scene);
-  material.albedoTexture = createFoliageTexture(scene);
+  material.albedoTexture = createFoliageTexture(scene, { size: FOLIAGE_ATLAS_SIZE, regions: FOLIAGE_REGIONS });
   material.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
   material.alphaCutOff = 0.45;
   material.backFaceCulling = false;

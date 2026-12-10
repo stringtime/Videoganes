@@ -12,7 +12,7 @@ import {
   type AbstractMesh,
   type Scene,
 } from '@reality/web-runtime/babylon';
-import type { EnemyKind, SoldierLook } from './data.js';
+import type { EnemyKind } from './data.js';
 
 /**
  * Low-poly figures built from primitives and merged per moving part:
@@ -178,6 +178,8 @@ export interface ModelInstance {
    * mutate it in place, e.g. for a hit flash. Null when tinting is off.
    */
   tint: Color4 | null;
+  /** Skeletal figures: advance the animation (`speed` = horizontal ground speed in m/s). */
+  update?(speed: number, dt: number): void;
   dispose(): void;
 }
 
@@ -235,46 +237,7 @@ export class ModelTemplate {
   }
 }
 
-const UNDERSUIT = '#25292a';
-const DARK = '#17191a';
 const GUNMETAL = '#1c1f21';
-
-export function buildSoldier(scene: Scene, materials: ModelMaterials, name: string, look: SoldierLook, extra: 'none' | 'antenna' | 'sniper' = 'none'): ModelTemplate {
-  const m = new ModelBuilder(scene, name);
-  const ar = look.armor;
-  m.leg('legL', UNDERSUIT, ar, 0, -0.13, 0.9, 0.2, DARK);
-  m.leg('legR', UNDERSUIT, ar, 0, 0.13, 0.9, 0.2, DARK);
-  m.box(UNDERSUIT, 0.3, 0.22, 0.46, 0, 1, 0);
-  m.box(DARK, 0.36, 0.1, 0.5, 0, 1.06, 0);
-  for (const b of [-0.16, 0, 0.16]) m.box('#3a3f36', 0.1, 0.1, 0.1, 0.18, 1.05, b);
-  m.box(ar, 0.34, 0.56, 0.54, 0, 1.34, 0);
-  m.box(ar, 0.12, 0.3, 0.38, 0.17, 1.4, 0);
-  m.box(UNDERSUIT, 0.06, 0.18, 0.3, 0.2, 1.18, 0);
-  m.box('#3b403a', 0.26, 0.42, 0.4, -0.28, 1.36, 0);
-  m.box(look.stripe, 0.08, 0.18, 0.06, -0.42, 1.42, 0.12, { glow: true });
-  m.box(look.stripe, 0.32, 0.14, 0.26, 0, 1.62, -0.37);
-  m.box(ar, 0.32, 0.14, 0.26, 0, 1.62, 0.37);
-  m.box(UNDERSUIT, 0.5, 0.12, 0.12, 0.22, 1.3, -0.28);
-  m.box(UNDERSUIT, 0.5, 0.12, 0.12, 0.24, 1.26, 0.24);
-  m.box(DARK, 0.14, 0.13, 0.13, 0.45, 1.27, -0.22);
-  m.box(DARK, 0.14, 0.13, 0.13, 0.46, 1.24, 0.2);
-  m.sphere(ar, 0.18, 0.02, 1.83, 0, [1.08, 1.1, 1]);
-  m.box(ar, 0.16, 0.06, 0.34, 0.1, 1.92, 0);
-  m.box(DARK, 0.1, 0.08, 0.32, 0.15, 1.83, 0);
-  m.box(look.visor, 0.06, 0.03, 0.3, 0.19, 1.835, 0, { glow: true });
-  m.box(look.stripe, 0.06, 0.18, 0.08, -0.02, 1.98, 0);
-  if (extra === 'antenna') m.cylinder(DARK, 0.01, 0.01, 0.5, -0.12, 2.1, 0.12, { tess: 4 });
-  if (extra === 'sniper') m.box(look.visor, 0.12, 0.06, 0.06, 0.18, 1.9, 0.17, { glow: true });
-  // Rifle held at the right side.
-  m.box(GUNMETAL, 0.8, 0.09, 0.08, 0.5, 1.26, 0.06);
-  m.box(DARK, 0.12, 0.18, 0.06, 0.38, 1.15, 0.06);
-  m.box(look.stripe, 0.22, 0.06, 0.06, 0.38, 1.34, 0.06);
-  if (extra === 'sniper') {
-    m.box(DARK, 0.55, 0.04, 0.04, 1.12, 1.26, 0.06);
-    m.box(DARK, 0.24, 0.08, 0.08, 0.42, 1.37, 0.06);
-  }
-  return m.build(materials);
-}
 
 export function buildEnemy(scene: Scene, materials: ModelMaterials, kind: EnemyKind): ModelTemplate {
   const m = new ModelBuilder(scene, `enemy-${kind}`);

@@ -106,6 +106,9 @@ importers:
       '@babylonjs/core':
         specifier: ^9.38.1
         version: 9.38.1
+      '@reality/character-engine':
+        specifier: workspace:*
+        version: link:../../packages/character-engine
       '@reality/engine-core':
         specifier: workspace:*
         version: link:../../packages/engine-core

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTerrainMeshData, generateTerrain } from '@reality/terrain-engine';
-import { FOLIAGE_ATLAS_SIZE, FOLIAGE_REGIONS, buildTreeGeometry, regionUv } from '../src/scene/treeGeometry.js';
-import type { MeshData } from '../src/scene/villageGeometry.js';
+import { FOLIAGE_ATLAS_SIZE, FOLIAGE_REGIONS, buildTreeGeometry, buildTropicalTreeGeometry, regionUv, type TreeMesh as MeshData } from '../src/treeGeometry.js';
 
 type V = [number, number, number];
 const at = (m: { positions: ArrayLike<number> }, i: number): V => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!];
@@ -81,5 +80,55 @@ describe('foliage atlas regions', () => {
     expect(leaves.v1).toBeLessThan(1);
     expect(leaves.u0).toBeGreaterThan(0);
     expect(leaves.u1).toBeLessThan(0.5);
+  });
+});
+
+describe('tropical tree geometry', () => {
+  const terrain = buildTerrainMeshData(generateTerrain({ seed: 'geo', size: 8, spacing: 2 }));
+  const expected = windingSign(terrain, terrain.indices[0]!, terrain.indices[1]!, terrain.indices[2]!);
+  const limits = { canopy: { reach: 8, top: 15, minTop: 12 }, understory: { reach: 4.5, top: 8, minTop: 5.5 } } as const;
+
+  for (const kind of ['canopy', 'understory'] as const) {
+    it(`${kind}: deterministic, consistent buffers, trunk faces outward`, () => {
+      const g = buildTropicalTreeGeometry(kind);
+      expect(buildTropicalTreeGeometry(kind)).toEqual(g);
+      consistent(g.trunk);
+      consistent(g.crown);
+      for (let t = 0; t < g.trunk.indices.length; t += 3) {
+        expect(windingSign(g.trunk, g.trunk.indices[t]!, g.trunk.indices[t + 1]!, g.trunk.indices[t + 2]!)).toBe(expected);
+      }
+    });
+
+    it(`${kind}: wide crown on top, inside its bounds, atlas UVs`, () => {
+      const g = buildTropicalTreeGeometry(kind);
+      let top = -Infinity;
+      let reach = 0;
+      let lowest = Infinity;
+      for (let i = 0; i < g.crown.positions.length / 3; i++) {
+        const [x, y, z] = at(g.crown, i);
+        top = Math.max(top, y);
+        lowest = Math.min(lowest, y);
+        reach = Math.max(reach, Math.hypot(x, z));
+      }
+      expect(top).toBeGreaterThan(limits[kind].minTop);
+      expect(top).toBeLessThan(limits[kind].top);
+      expect(reach).toBeLessThan(limits[kind].reach);
+      // Umbrella: the crown is clearly wider than it is deep.
+      expect(reach * 2).toBeGreaterThan((top - lowest) * 1.5);
+      for (const uv of g.crown.uvs!) {
+        expect(uv).toBeGreaterThan(0);
+        expect(uv).toBeLessThan(1);
+      }
+    });
+  }
+
+  it('the canopy tree has buttress roots reaching out at the base', () => {
+    const g = buildTropicalTreeGeometry('canopy');
+    let flare = 0;
+    for (let i = 0; i < g.trunk.positions.length / 3; i++) {
+      const [x, y, z] = at(g.trunk, i);
+      if (y < 0) flare = Math.max(flare, Math.hypot(x, z));
+    }
+    expect(flare).toBeGreaterThan(0.9);
   });
 });
