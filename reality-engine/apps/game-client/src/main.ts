@@ -2,7 +2,8 @@ import { QUALITY_TIERS } from '@reality/engine-core';
 import { LOCOMOTION_STATES, type LocomotionState } from '@reality/character-engine';
 import { BrowserRuntime, GpuTimer, PerformanceOverlay } from '@reality/web-runtime';
 import { readClientConfig } from './config.js';
-import { createTestWorld, type TestWorld } from './scene/TestWorld.js';
+import { createTestWorld, type NetInfo, type TestWorld } from './scene/TestWorld.js';
+import { NetSession } from './net/session.js';
 
 /** Read-only state exposed for automated browser tests and debugging. */
 export interface RealityDebugApi {
@@ -31,6 +32,9 @@ export interface RealityDebugApi {
     time: { hours: number; scale: number; sunElevation: number; light: 'sun' | 'moon'; lightIntensity: number; environmentRebuilds: number; skyRadius: number; farPlane: number; cameraBeta: number };
     biome: string;
     npcs: { id: string; name: string; role: string; state: 'inside' | 'walking' | 'idle'; activity: string; place: string; visible: boolean; x: number; y: number; z: number }[];
+    seed: string;
+    /** Multiplayer state, null in single player. */
+    net: NetInfo | null;
     character: {
       look: number;
       height: number;
@@ -69,10 +73,27 @@ function showFatal(error: unknown): void {
 async function boot(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas #render-canvas not found');
-  const config = readClientConfig(window.location.search);
+  const config = readClientConfig(window.location.search, window.location.origin);
+
+  // Multiplayer: join the world room first; seed, time and the own character come from the server.
+  let net: NetSession | null = null;
+  if (config.server) {
+    const status = document.getElementById('loading-text');
+    if (status) status.textContent = 'Verbinde mit Spielserver …';
+    try {
+      net = await NetSession.connect(config.server, config.look, config.room);
+    } catch (error) {
+      throw new Error(`Spielserver ${config.server} nicht erreichbar: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality });
-  const world: TestWorld = createTestWorld(runtime, config.seed, config.startHours, config.look);
+  const world: TestWorld = createTestWorld(runtime, {
+    seed: config.seed,
+    startHours: config.startHours,
+    startLook: config.look,
+    net,
+  });
   if (config.quality !== 'auto') runtime.setQuality(config.quality);
 
   const overlay = new PerformanceOverlay(document.body);
@@ -112,10 +133,17 @@ async function boot(): Promise<void> {
     return `${BIOME_LABEL[world.biomes.dominant(x, z)]} (W ${pct(w.meadow)} · F ${pct(w.forest)} · H ${pct(w.highland)})`;
   };
   const npcLabel = (): string => {
-    const npcs = world.villagers.info();
+    const npcs = world.npcs();
     const outside = npcs.filter((n) => n.visible).length;
     const walking = npcs.filter((n) => n.state === 'walking').length;
     return `${outside} draußen (${walking} unterwegs) · ${npcs.length - outside} im Haus`;
+  };
+  const NET_STATUS_LABEL = { online: 'verbunden', reconnecting: 'verbindet neu …', offline: 'getrennt' } as const;
+  const netLabel = (): string => {
+    const n = world.net();
+    if (!n) return 'aus (Einzelspieler)';
+    const rtt = n.rtt === null ? '–' : `${Math.round(n.rtt)} ms`;
+    return `${NET_STATUS_LABEL[n.status]} · ${n.players + 1} Spieler · RTT ${rtt} · Korr. ${(n.lastCorrection * 100).toFixed(1)} cm`;
   };
   // Name and activity of the villager next to the player.
   const npcHint = document.getElementById('npc-hint');
@@ -123,7 +151,7 @@ async function boot(): Promise<void> {
   runtime.events.on('frame:rendered', () => {
     if (!npcHint) return;
     const p = world.playerTransform().position;
-    const npc = world.villagers.nearest(p.x, p.z, 4);
+    const npc = world.nearestNpc(p.x, p.z, 4);
     const text = npc ? `${npc.name} · ${npc.role} – ${npc.state === 'walking' ? `unterwegs, ${npc.place}` : `${npc.activity}, ${npc.place}`}` : '';
     if (text === npcHintText) return;
     npcHintText = text;
@@ -147,6 +175,7 @@ async function boot(): Promise<void> {
       } ${world.environment.lighting.sunElevation.toFixed(0)}°`,
       'Figur (K)': characterLabel(),
       NPCs: npcLabel(),
+      Netz: netLabel(),
       Biom: biomeLabel(p.x, p.z),
       Gelände: `LOD ${world.terrainChunks.levelCounts.join('/')} · ${(world.terrainChunks.vertexCount / 1000).toFixed(1)} k Vert.`,
       'Gras (G)': world.groundCover.enabled
@@ -179,11 +208,16 @@ async function boot(): Promise<void> {
   // Fast-forward the time of day: 1 game hour per minute, per 2 s, per 0.2 s.
   const TIME_SCALES = [1, 30, 300] as const;
   const cycleTimeScale = (): void => {
-    const index = TIME_SCALES.indexOf(world.clock.timeScale as (typeof TIME_SCALES)[number]);
-    world.clock.timeScale = TIME_SCALES[(index + 1) % TIME_SCALES.length]!;
-    timeButton.textContent = timeLabel();
+    // Online the server answers after a round trip: a second press right away continues from the request.
+    const current = performance.now() - timeScaleRequest.at < 1000 ? timeScaleRequest.scale : world.clock.timeScale;
+    const index = TIME_SCALES.indexOf(current as (typeof TIME_SCALES)[number]);
+    const next = TIME_SCALES[(index + 1) % TIME_SCALES.length]!;
+    timeScaleRequest = { scale: next, at: performance.now() };
+    world.setTimeScale(next); // online: the server owns the clock
+    timeButton.textContent = timeLabel(next);
   };
-  const timeLabel = (): string => `Zeit: ×${world.clock.timeScale}`;
+  let timeScaleRequest = { scale: world.clock.timeScale, at: -Infinity };
+  const timeLabel = (scale = world.clock.timeScale): string => `Zeit: ×${scale}`;
 
   const nextLook = (): void => world.nextLook();
 
@@ -259,7 +293,9 @@ async function boot(): Promise<void> {
       },
       biome: world.biomes.dominant(t.position.x, t.position.z),
       character: characterSnapshot(),
-      npcs: world.villagers.info(),
+      npcs: world.npcs(),
+      seed: world.layout.seed,
+      net: world.net(),
       textures: world.textures(),
       cameraDistance: world.camera.camera.radius,
       terrain: {
@@ -274,7 +310,8 @@ async function boot(): Promise<void> {
 
   console.info(
     `[reality] backend=${runtime.backend.kind} (${runtime.backend.reason}) adapter="${runtime.backend.adapter}" ` +
-      `tier=${runtime.quality.tier} seed="${config.seed}" colliders=${world.staticColliders}`,
+      `tier=${runtime.quality.tier} seed="${world.layout.seed}" colliders=${world.staticColliders}` +
+      (net ? ` server=${config.server} session=${net.sessionId}${net.resumed ? ' (wiederverbunden)' : ''}` : ''),
   );
 
   await runtime.scene.whenReadyAsync();

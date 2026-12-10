@@ -8,8 +8,6 @@ import type { MeshData } from './villageGeometry.js';
 
 /** Edge length of a boulder tile (m). */
 export const BOULDER_TILE_SIZE = 48;
-/** The unit rock fills this share of its box (it is rounder than the box). */
-export const BOULDER_COLLIDER_SHRINK = 0.85;
 
 function linear(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -126,15 +124,6 @@ export function boulderMatrices(boulders: readonly BoulderInstance[]): Float32Ar
     buffer.set([c * b.sizeX, 0, -s * b.sizeX, 0, 0, b.sizeY, 0, 0, s * b.sizeZ, 0, c * b.sizeZ, 0, b.x, b.y, b.z, 1], i * 16);
   });
   return buffer;
-}
-
-/** Axis-aligned collider box of a rotated boulder (shrunk: the rock is rounder than its box). */
-export function boulderCollider(b: BoulderInstance): { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } {
-  const c = Math.abs(Math.cos(b.yaw));
-  const s = Math.abs(Math.sin(b.yaw));
-  const hx = ((c * b.sizeX + s * b.sizeZ) / 2) * BOULDER_COLLIDER_SHRINK;
-  const hz = ((s * b.sizeX + c * b.sizeZ) / 2) * BOULDER_COLLIDER_SHRINK;
-  return { minX: b.x - hx, minY: b.y, minZ: b.z - hz, maxX: b.x + hx, maxY: b.y + b.sizeY * 0.95, maxZ: b.z + hz };
 }
 
 export class Boulders extends TiledInstances<BoulderInstance, 'rock'> {

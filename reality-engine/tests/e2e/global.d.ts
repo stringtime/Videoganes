@@ -33,6 +33,21 @@ declare global {
         textures: { photoMaterials: number; normalMaps: number; armMaps: number; loading: number };
         groundCover: { enabled: boolean; patches: number; drawn: number };
         terrain: { chunks: number; levels: number[]; vertices: number; levelUnderPlayer: number };
+        seed: string;
+        net: {
+          status: 'online' | 'reconnecting' | 'offline';
+          sessionId: string;
+          resumed: boolean;
+          rtt: number | null;
+          reconnects: number;
+          players: number;
+          pending: number;
+          seq: number;
+          maxCorrection: number;
+          lastCorrection: number;
+          corrections: number;
+          remote: { id: string; x: number; y: number; z: number; look: number }[];
+        } | null;
       } | null;
     };
   }

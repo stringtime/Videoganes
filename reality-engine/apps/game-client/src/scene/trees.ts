@@ -7,10 +7,6 @@ import { createFoliageTexture } from './foliageTexture.js';
 import { buildTreeGeometry } from './treeGeometry.js';
 import type { MeshData } from './villageGeometry.js';
 
-/** Height of the trunk collider at scale 1 (m). */
-export const TRUNK_COLLIDER_HEIGHT = 3;
-/** Half extent of the trunk collider at scale 1 (m). */
-export const TRUNK_COLLIDER_HALF = 0.25;
 /** Edge length of a forest tile (m): the unit of frustum culling and shadow selection. */
 export const FOREST_TILE_SIZE = 48;
 /** Tallest tree at scale 1.3 is ~9.6 m; its shadow can reach into the shadow range from that far. */

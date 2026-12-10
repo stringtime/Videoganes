@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { boulderCollider, boulderMatrices, rockGeometry } from '../src/scene/boulders.js';
+import { boulderCollider } from '@reality/test-world';
+import { boulderMatrices, rockGeometry } from '../src/scene/boulders.js';
 
 describe('rockGeometry', () => {
   const g = rockGeometry();

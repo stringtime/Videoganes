@@ -13,11 +13,14 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.38.1",
+    "@colyseus/sdk": "0.18.10",
     "@reality/character-engine": "workspace:*",
     "@reality/engine-core": "workspace:*",
+    "@reality/netcode": "workspace:*",
     "@reality/npc-intelligence": "workspace:*",
     "@reality/shared-game-logic": "workspace:*",
     "@reality/terrain-engine": "workspace:*",
+    "@reality/test-world": "workspace:*",
     "@reality/web-runtime": "workspace:*",
     "@reality/world-engine": "workspace:*"
   },

@@ -26,6 +26,9 @@ import {
   type Scene,
 } from '@reality/web-runtime/babylon';
 
+/** DNA seed of look number `n`: the same number always gives the same character. */
+export const lookSeed = (n: number): string => `look-${n}`;
+
 /**
  * One animated character in the scene: a vertex-colored low-poly body built
  * from its DNA, skinned to a 17-bone skeleton (one draw call), driven by the

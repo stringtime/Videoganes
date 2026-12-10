@@ -16,7 +16,11 @@ Stand: Meilenstein 1 (Core Foundation). Dieses Dokument trennt strikt zwischen *
 ## 2. Schichten und Pakete
 
 ```
-apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-API
+apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-API, Netz-Sitzung (Colyseus-SDK)
+apps/game-server            Colyseus: Raum „world“, autoritative Simulation, Zustand per Schema
+   │
+   ├── @reality/netcode            Protokoll, Rate-Limit, Vorhersage/Abgleich, Interpolation – Client UND Server
+   ├── @reality/test-world         Testwelt als Daten + Dorfbewohner-Simulation – Client UND Server
    │
    ├── @reality/web-runtime        Browser-Plattform: Babylon.js, WebGPU/WebGL 2, Qualität, Kamera, Input-Adapter
    │        │
@@ -33,9 +37,11 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `@reality/shared-game-logic` | implementiert | `stepCharacter` (Bewegung, Sprung, Gravitation, Bounds), Kreis-vs-AABB-Kollision, Figuren gegeneinander (`separateCharacters`), Bewegungssystem | engine-core |
 | `@reality/web-runtime` | implementiert | `createRenderEngine` (WebGPU → WebGL 2), `BrowserRuntime`, `RenderQuality`, `DaylightEnvironment` (Tag-Nacht: Licht, Nebel, Himmelskuppel, Sonne/Mond, gedrosselte Cubemap-Neuberechnung), `dayCycle` (Sonnen-/Mondstand, Himmelszustand je Sonnenhöhe – reine Mathematik, getestet), `skyDome` (Kuppel- und Wolkenkappen-Geometrie, Himmelsfarbe je Blickrichtung, Wolken- und Scheibentexturen – rein, getestet), `ThirdPersonCamera` (Gelände- und Hindernis-Abstand), `KeyboardInput`, `RenderSync`, `PerformanceOverlay` | engine-core, @babylonjs/core |
 | `@reality/terrain-engine` | implementiert (Phase 2) | `createNoise2D`, `fbm`, `HeightField` (`heightAt` = exakt die gerenderten Dreiecke), `generateTerrain` (mit `flatZones` zum Einebnen, z. B. fürs Dorf), `buildTerrainMeshData`, `buildTerrainChunkData`/`chunkEdgeError`/`chooseChunkLevel` (Chunks mit Detailstufen und Schürzen) | engine-core |
-| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände); Foto-Materialien (`photoMaterials`: CC0-Texturen aus `public/textures`, `planarUv`, Texturdetail je Qualitätsstufe), Baumgeometrie mit Blattkarten (`treeGeometry`, `foliageTexture`), Dorfbewohner (`Villagers`: NPC-Entitäten, Figuren, Namenshinweis) | alle obigen |
+| `apps/game-client` | implementiert | Testwelt (Meilenstein 1, ab Phase 2 mit Gelände, Aufbau aus `@reality/test-world`); Mehrspieler über `?server=` (`NetSession`: Beitritt/Wiederverbindung, Spuren je Fremdfigur; `RemotePlayers`); Foto-Materialien (`photoMaterials`: CC0-Texturen aus `public/textures`, `planarUv`, Texturdetail je Qualitätsstufe), Baumgeometrie mit Blattkarten (`treeGeometry`, `foliageTexture`), Dorfbewohner (`Villagers`: NPC-Entitäten und Figuren – bewegt von der lokalen `VillagerSim` oder vom Serverstand) | alle obigen |
 | `tools/textures` | implementiert | `fetch_textures.py`: lädt die CC0-Texturen von Poly Haven (MD5-geprüft), skaliert und normiert sie | – |
-| `apps/game-server` | geplant (Phase 4) | Colyseus-Räume, autoritative Simulation | engine-core, shared-game-logic |
+| `apps/game-server` | implementiert (Phase 4) | Colyseus 0.18 (`@colyseus/core`, WebSocket-Transport, Schema 5): `WorldRoom` (60-Hz-Simulation über `WorldSimulation`, 20-Hz-Patches, Eingaben → `CommandQueue`/`InputGate`, Wiederverbindung 30 s, Weltname als Matchmaking-Filter, Einstellungen nur serverseitig), `createGameServer` (optional statischer Client, `/health`) | engine-core, shared-game-logic, npc-intelligence, netcode, test-world |
+| `@reality/test-world` | implementiert (Phase 4) | `planTestWorld(seed)`: Gelände, Dorf, Biome, Bäume, Felsen, Säulen, Tor, Kisten, PBR-Kugeln, Kollisionsboxen in fester Reihenfolge, Bewegungsregeln; `VillagerSim` (Dorfbewohner ohne Grafik: Gehirn + `stepCharacter`), `separateAll`, `nearestNpc` | engine-core, terrain-engine, world-engine, shared-game-logic, npc-intelligence |
+| `@reality/netcode` | implementiert (Phase 4) | Protokoll (`InputCommand`, `ClientMessage`, `sanitizeBatch`), `CommandQueue` + `InputGate` (Rate-Limit), `Predictor` (Vorhersage + Abgleich), `CorrectionSmoother`, `SnapshotBuffer` + `lerpCharacter` (Interpolation), `ServerClock`. Ohne Transport und ohne Rendering | engine-core, shared-game-logic |
 | `apps/backend-api` | geplant (Phase 6) | Fastify, Accounts, Spielstände | – |
 | `apps/reality-editor` | geplant (Phase 7) | Reality Studio | – |
 | `RenderOrder`, `GpuTimer` (in web-runtime) | implementiert | Opaque-Sortierung vorne → hinten mit Ebenen (Gelände, Himmel zuletzt); GPU-Zeit pro Frame über Timestamp-/Timer-Queries | – |
@@ -43,7 +49,6 @@ apps/game-client            Komposition: Szene, Eingabe → Intent, HUD, Debug-A
 | `@reality/character-engine` | implementiert (Phase 3) | `CharacterDna` (`dnaFromSeed`, `parseDna`), Skelett (`BONES`, `BONE_PARENT`, `rigDimensions`, `solvePose` – Vorwärtskinematik), `Locomotion` (State Machine idle/walk/run/jump/fall/land, Überblendung, Schrittphase), Posen (`animate`, Boden-Ausrichtung), `buildBodyGeometry` (glatter Körper aus Querschnittsringen mit Gesicht, Händen und Schuhen; 2 Knochen-Einflüsse je Vertex für weiche Gelenke). Nur Daten und Mathematik, kein Rendering; die Babylon-Anbindung (`CharacterView`) liegt im Client | engine-core |
 | `@reality/npc-intelligence` | implementiert (Tagesabläufe) | Orte und Wegenetz des Dorfs (`buildVillageNav`, `NavGraph` mit A*), Tagespläne (`ScheduleEntry`, `scheduleIndexAt`), `NpcBrain` (Zustandsautomat drinnen / unterwegs / steht, liefert eine Bewegungsabsicht für `stepCharacter`), `defaultVillagers` (fünf Dorfbewohner). Ohne Renderer und ohne KI-Aufrufe; Behavior Trees / Utility AI noch geplant | engine-core, world-engine |
 | `packages/physics` | geplant | Rapier (WASM) hinter einer Physics-Schnittstelle | engine-core |
-| `packages/multiplayer-client` | geplant (Phase 4) | Colyseus-Client, Prediction, Reconciliation | shared-game-logic |
 | `packages/ai-orchestrator` | geplant (Phase 5) | Agenten, Schemas, Job-Queue (nur serverseitig) | – |
 | `packages/persistence`, `asset-pipeline` | geplant | Speicherformat, glTF/KTX2/Meshopt | – |
 
@@ -137,18 +142,33 @@ auch auf QWERTZ/AZERTY) auf benannte Aktionen ab. Der Spieler-Input wird im Fixe
 ## 5. Gemeinsame Spiellogik (`shared-game-logic`)
 
 `stepCharacter(transform, body, motor, intent, env, dt)` ist deterministisch (Unit-Test prüft Bit-Gleichheit)
-und hängt weder von Babylon noch vom DOM ab. Damit sind die Voraussetzungen für Client-Prediction +
-Server-Reconciliation in Phase 4 bereits erfüllt. Die einfache Kreis-vs-AABB-Kollision ist ein Prototyp
+und hängt weder von Babylon noch vom DOM ab. Darauf beruhen Client-Prediction und
+Server-Reconciliation (Phase 4, siehe 6.1). Die einfache Kreis-vs-AABB-Kollision ist ein Prototyp
 und wird in der Physik-Phase durch Rapier ersetzt.
 
-## 6. Geplante Architektur (noch nicht implementiert)
+## 6. Netz, KI, Backend (6.1 implementiert, Rest geplant)
 
-### 6.1 Multiplayer (Phase 4)
+### 6.1 Multiplayer (Phase 4) – implementiert
 
-- Colyseus über WebSockets, 2–32 Spieler/Raum, Server-Tick zunächst 20–30 Hz (zu messen, nicht fix).
-- Client sendet nur `MoveIntent` + Sequenznummer; Server führt `stepCharacter` autoritativ aus.
-- Client-Prediction mit denselben Funktionen, Reconciliation bei Abweichung, Interpolation für Fremdspieler.
-- Delta-basierte Zustandsübertragung (Colyseus Schema), Wiederverbindung mit Session-Token.
+```
+Client (60 Hz fest)                                   Server (Raum „world“, 60 Hz fest)
+ Eingabe → MoveIntent → Befehl #n ──(30 Hz, Bündel)──▶ CommandQueue → InputGate → stepCharacter
+ sofort lokal: stepCharacter (Vorhersage)             Dorfbewohner (VillagerSim), Weltuhr, Abstoßung
+ ◀──────────── Zustand (Schema-Deltas, 20 Hz): Spieler (float64 + ack), NPCs (float32), Uhr, Tick ──
+ eigener Spieler: Serverstand + Befehle > ack erneut anwenden (Abgleich), Sprung weich ausgleichen
+ andere Spieler, NPCs: SnapshotBuffer nach Serverzeit (tick/60), gezeichnet 100 ms in der Vergangenheit
+```
+
+- Gleiche Welt auf beiden Seiten: `planTestWorld(seed)` liefert dieselben Kollisionsboxen in derselben Reihenfolge,
+  der Client übernimmt die Saat vom Server.
+- Der Server wendet je Spieler die Befehle in `seq`-Reihenfolge an, genau einmal, im Mittel höchstens einen pro
+  Schritt (`InputGate`, Puffer 30) und bestätigt den letzten (`ack`). Ohne fremde Einflüsse ist die Vorhersage
+  exakt (Tests: Abweichung < 10⁻⁹ m); Stöße durch andere Figuren kennt nur der Server, sie erscheinen als Korrektur.
+- Wiederverbindung: Abbruch ohne Abmeldung → `onDrop` hält den Platz 30 s; das SDK verbindet selbst neu, ein neu
+  geladener Tab nutzt das Token aus `sessionStorage` (`client.reconnect`), der Client nummeriert ab `ack` weiter.
+- Einstellungen (Saat, Startzeit, Größe) nur serverseitig (`worldRoomWith`); Clients wählen höchstens einen
+  Weltnamen (`?room=`, Matchmaking-Filter).
+- Noch nicht: Interessensbereiche, Anmeldung, Lastmessung, Lag-Kompensation (keine Treffer-Abfragen vorhanden).
 
 ### 6.2 KI-System (Phase 5)
 

@@ -1,0 +1,21 @@
+{
+  "name": "@reality/test-world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The test world as data, shared by client and server: terrain, village, obstacles and their colliders, movement rules, and the villagers' headless simulation.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@reality/engine-core": "workspace:*",
+    "@reality/npc-intelligence": "workspace:*",
+    "@reality/shared-game-logic": "workspace:*",
+    "@reality/terrain-engine": "workspace:*",
+    "@reality/world-engine": "workspace:*"
+  }
+}

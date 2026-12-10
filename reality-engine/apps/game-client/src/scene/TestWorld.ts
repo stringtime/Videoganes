@@ -4,13 +4,11 @@ import {
   CreateSphere,
   Mesh,
   TransformNode,
-  Vector3,
 } from '@reality/web-runtime/babylon';
-import { DEFAULT_TERRAIN, generateTerrain, type HeightField } from '@reality/terrain-engine';
-import { BiomeMap, houseBounds, planBoulders, planTrees, planVillage, type VillagePlan } from '@reality/world-engine';
+import { DEFAULT_TERRAIN, type HeightField } from '@reality/terrain-engine';
+import { BiomeMap, houseBounds, type VillagePlan } from '@reality/world-engine';
 import {
   PreviousTransformC,
-  Random,
   TransformC,
   createTransform,
   WorldClock,
@@ -41,17 +39,21 @@ import {
   createRenderSyncSystem,
   type BrowserRuntime,
 } from '@reality/web-runtime';
+import { buildVillageNav, defaultVillagers } from '@reality/npc-intelligence';
+import { PLAYER_RADIUS, VillagerSim, nearestNpc, planTestWorld, separateAll, type NpcInfo, type TestWorldLayout } from '@reality/test-world';
+import { CorrectionSmoother, Predictor, type InputCommand } from '@reality/netcode';
+import { dnaFromSeed } from '@reality/character-engine';
 import { pbr } from './materials.js';
 import { TINT_GAIN, applyPlanarUvs, photoMaterial, photoMaterialDetail, photoUvScale } from './photoMaterials.js';
-import { Forest, TRUNK_COLLIDER_HALF, TRUNK_COLLIDER_HEIGHT } from './trees.js';
+import { Forest } from './trees.js';
 import { GroundCover } from './groundCover.js';
 import { TerrainChunks } from './terrainChunks.js';
-import { Boulders, boulderCollider } from './boulders.js';
+import { Boulders } from './boulders.js';
 import { createVillage } from './village.js';
-import { CharacterView } from './character.js';
+import { CharacterView, lookSeed } from './character.js';
 import { Villagers } from './npcs.js';
-import { buildVillageNav, defaultVillagers } from '@reality/npc-intelligence';
-import { dnaFromSeed } from '@reality/character-engine';
+import { RemotePlayers } from './remotePlayers.js';
+import type { NetSession, NetStatus } from '../net/session.js';
 import {
   TOUCH_STICK_X,
   TOUCH_STICK_Y,
@@ -59,12 +61,9 @@ import {
   createPlayerInputSystem,
 } from './playerInput.js';
 
-/** Playable area: ±WORLD_HALF_SIZE on X and Z. The terrain extends further to the horizon. */
-export const WORLD_HALF_SIZE = 100;
-/** Village north of the spawn, at the end of the road through the gate. */
-const VILLAGE = { center: { x: 0, z: 70 }, radius: 30, blend: 14 } as const;
-/** Half width of the dirt road from the gate to the village. */
-const ROAD_HALF_WIDTH = 2.5;
+export { WORLD_HALF_SIZE } from '@reality/test-world';
+export { lookSeed } from './character.js';
+
 /** Grass albedo × this ≈ packed dirt (#8a6a48 over the #5d7a3a grass base, linear). */
 const DIRT_TINT = [2.3, 0.74, 1.5] as const;
 /**
@@ -73,19 +72,6 @@ const DIRT_TINT = [2.3, 0.74, 1.5] as const;
  * TINT_MEAN), so the vertex tint carries that base color.
  */
 const GROUND_BASE = [0.1095, 0.1946, 0.0423].map((c) => c * TINT_GAIN) as [number, number, number];
-
-/** 0 … 1: how much of a dirt path lies at (x, z) — road, village streets, plaza (1 m soft edge). */
-function pathWeight(x: number, z: number, village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>): number {
-  const edge = (distanceInside: number): number => Math.min(1, Math.max(0, distanceInside + 0.5));
-  const { center, radius, streetWidth, plazaSize } = village;
-  const dx = x - center.x;
-  const dz = z - center.z;
-  const inVillage = edge(radius - 2 - Math.hypot(dx, dz));
-  const streets = Math.max(edge(streetWidth / 2 - Math.abs(dx)), edge(streetWidth / 2 - Math.abs(dz)));
-  const plaza = Math.min(edge(plazaSize / 2 - Math.abs(dx)), edge(plazaSize / 2 - Math.abs(dz)));
-  const road = Math.min(edge(ROAD_HALF_WIDTH - Math.abs(x)), edge(z - 22), edge(center.z - z));
-  return Math.max(road, inVillage * Math.max(streets, plaza));
-}
 
 /** Grass albedo × these: darker, mossier forest floor; dry, ochre highland. */
 const FOREST_FLOOR_TINT = [0.78, 0.86, 0.7] as const;
@@ -101,9 +87,9 @@ function terrainTint(
   normalY: number,
   x: number,
   z: number,
-  village: Pick<VillagePlan, 'center' | 'radius' | 'streetWidth' | 'plazaSize'>,
-  biomes: BiomeMap,
+  layout: Pick<TestWorldLayout, 'biomes' | 'pathWeight'>,
 ): readonly [number, number, number] {
+  const { biomes } = layout;
   const w = biomes.at(x, z);
   const biome = [0, 1, 2].map((k) => w.meadow + w.forest * FOREST_FLOOR_TINT[k]! + w.highland * HIGHLAND_TINT[k]!);
   const steep = Math.min(1, Math.max(0, (0.92 - normalY) / 0.25)); // 0 flat … 1 ≈ 40°+
@@ -114,7 +100,7 @@ function terrainTint(
     biome[1]! * (1 - 0.3 * rock),
     biome[2]! * (1 - 0.45 * rock),
   ] as const;
-  const dirt = pathWeight(x, z, village);
+  const dirt = layout.pathWeight(x, z);
   return [
     (base[0] + (DIRT_TINT[0] - base[0]) * dirt) * GROUND_BASE[0],
     (base[1] + (DIRT_TINT[1] - base[1]) * dirt) * GROUND_BASE[1],
@@ -122,14 +108,42 @@ function terrainTint(
   ];
 }
 
-/** Crates are scattered within this half extent. */
-const CRATE_AREA = 56;
+/** Multiplayer diagnostics of the local client. */
+export interface NetInfo {
+  status: NetStatus;
+  sessionId: string;
+  /** Reconnected to the tab's earlier character (page reload). */
+  resumed: boolean;
+  rtt: number | null;
+  reconnects: number;
+  /** Other players in the room. */
+  players: number;
+  /** Own commands sent but not yet applied by the server. */
+  pending: number;
+  /** Seq of the newest own command. */
+  seq: number;
+  /** Largest and latest correction of the predicted position (m). */
+  maxCorrection: number;
+  lastCorrection: number;
+  corrections: number;
+  /** Other players as drawn. */
+  remote: { id: string; x: number; y: number; z: number; look: number }[];
+}
+
+export interface TestWorldOptions {
+  seed: string;
+  startHours: number;
+  startLook: number;
+  /** Connected world room: the server simulates, this client predicts its player and interpolates the rest. */
+  net?: NetSession | null;
+}
 
 export interface TestWorld {
   player: Entity;
   camera: ThirdPersonCamera;
   environment: DaylightEnvironment;
   clock: WorldClock;
+  layout: TestWorldLayout;
   terrain: HeightField;
   terrainChunks: TerrainChunks;
   forest: Forest;
@@ -147,40 +161,47 @@ export interface TestWorld {
   /** The player's animated body (replaced by `nextLook`). */
   character(): CharacterView;
   villagers: Villagers;
+  /** The villagers: who, where, doing what. */
+  npcs(): NpcInfo[];
+  /** The visible villager closest to (x, z) within `maxDistance`, or null. */
+  nearestNpc(x: number, z: number, maxDistance: number): NpcInfo | null;
   /** Seed number of the player's look (Character DNA). */
   look(): number;
   /** Switch the player to the next look (new DNA from the next seed). */
   nextLook(): void;
+  /** Speed of the world clock (online: asks the server, which owns the clock). */
+  setTimeScale(scale: number): void;
+  /** Multiplayer state, or null in single player. */
+  net(): NetInfo | null;
   /** Photo materials, how many draw normal / ARM maps on the current tier, and scene textures still loading. */
   textures(): { photoMaterials: number; normalMaps: number; armMaps: number; loading: number };
   dispose(): void;
 }
 
-/** DNA seed of look number `n`: the same number always gives the same character. */
-export const lookSeed = (n: number): string => `look-${n}`;
+/** Input commands go to the server every this many fixed steps (30 Hz at 60 Hz). */
+const SEND_EVERY_STEPS = 2;
 
 /**
  * Milestone 1 test scene: a walkable, lit, shadowed area with static
  * obstacles and a controllable character. Layout is generated from `seed`
- * and therefore reproducible.
+ * and therefore reproducible; with `net` the world is shared: the server
+ * owns players, villagers and clock.
  */
-export function createTestWorld(runtime: BrowserRuntime, seed: string, startHours = 10, startLook = 0): TestWorld {
+export function createTestWorld(runtime: BrowserRuntime, options: TestWorldOptions): TestWorld {
   const { scene, core, canvas } = runtime;
   const world = core.world;
-  const rng = new Random(seed);
+  const net = options.net ?? null;
+  const seed = net ? net.seed : options.seed;
 
-  // --- Terrain (pure data, shared with the movement rules) ---------------
-  const terrain = generateTerrain({
-    seed,
-    flatZones: [{ ...VILLAGE.center, radius: VILLAGE.radius, blend: VILLAGE.blend }],
-  });
-  const village = planVillage(terrain, { seed, center: VILLAGE.center, radius: VILLAGE.radius });
-  const biomes = new BiomeMap(terrain, { seed, clearings: [{ ...VILLAGE.center, radius: VILLAGE.radius + 4 }] });
+  // --- Layout (pure data, the same on the server) --------------------------
+  const layout = planTestWorld(seed);
+  const { terrain, village, biomes } = layout;
   const groundHeight = (x: number, z: number): number => terrain.heightAt(x, z);
 
   // --- Environment, camera, render quality ------------------------------
   // Time of day: advanced by the fixed simulation step, drives sun, moon, sky and lights.
-  const clock = new WorldClock({ startHours });
+  const clock = new WorldClock({ startHours: net ? net.hours : options.startHours });
+  if (net) clock.timeScale = net.timeScale;
   const environment = new DaylightEnvironment(scene, { hours: clock.hours });
   // Houses and the well keep the camera out (tree trunks do not: too thin, the view would jump).
   const viewBlockers = [
@@ -233,63 +254,42 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
       large: true,
     }),
     renderOrder,
-    (h, n, x, z) => terrainTint(h, n, x, z, village, biomes),
+    (h, n, x, z) => terrainTint(h, n, x, z, layout),
   );
   terrainChunks.update(0, 0); // builds every chunk once, for the first frame
 
-  /** Base height for an object with a square footprint: slightly sunk into slopes. */
-  const baseHeight = (x: number, z: number, halfExtent: number): number =>
-    terrain.minHeightUnder(x, z, halfExtent) - (terrain.heightAt(x, z) === 0 ? 0 : 0.1);
-
-  // --- Static obstacles (render mesh + ECS collider) ----------------------
-  let staticColliders = 0;
-  const addStaticBox = (mesh: Mesh, center: Vector3, size: Vector3, castShadow = true): void => {
-    mesh.position.copyFrom(center);
+  // --- Static obstacles: meshes here, colliders from the layout -----------
+  const placeStatic = (mesh: Mesh, x: number, y: number, z: number, castShadow = true): void => {
+    mesh.position.set(x, y, z);
     mesh.receiveShadows = true;
     if (castShadow) renderQuality.addShadowCaster(mesh);
     mesh.freezeWorldMatrix();
-    const half = size.scale(0.5);
-    const e = world.createEntity();
-    world.add(e, StaticBoxC, {
-      min: vec3(center.x - half.x, center.y - half.y, center.z - half.z),
-      max: vec3(center.x + half.x, center.y + half.y, center.z + half.z),
-    });
-    staticColliders++;
   };
 
   // Stone circle: a ring of pillars around the spawn.
   const stone = photoMaterial(scene, 'stone', 'rock', { metersPerTile: 2 });
   stone.albedoColor = Color3.FromHexString('#9a958c').toLinearSpace().scale(TINT_GAIN);
-  const pillarCount = 10;
-  for (let i = 0; i < pillarCount; i++) {
-    const angle = (i / pillarCount) * Math.PI * 2;
-    const height = 3 + rng.range(0, 2.5);
-    const size = new Vector3(1.2, height, 1.2);
-    const pillar = CreateBox(`pillar-${i}`, { width: size.x, height: size.y, depth: size.z }, scene);
+  layout.pillars.forEach((p, i) => {
+    const pillar = CreateBox(`pillar-${i}`, { width: p.size, height: p.height, depth: p.size }, scene);
     applyPlanarUvs(pillar, photoUvScale(stone));
     pillar.material = stone;
-    const px = Math.sin(angle) * 14;
-    const pz = Math.cos(angle) * 14;
-    addStaticBox(pillar, new Vector3(px, baseHeight(px, pz, 0.6) + height / 2, pz), size);
-  }
+    placeStatic(pillar, p.x, p.base + p.height / 2, p.z);
+  });
 
   // Gate (two posts + lintel) north of the spawn.
   const gateMat = photoMaterial(scene, 'gate', 'wood', { metersPerTile: 1.6 });
   gateMat.albedoColor = new Color3(1.3, 1.2, 1.1);
-  const gateBase = Math.min(baseHeight(-2.5, 24, 0.4), baseHeight(2.5, 24, 0.4));
-  for (const x of [-2.5, 2.5]) {
-    const post = CreateBox(`gate-post-${x}`, { width: 0.8, height: 4.5, depth: 0.8 }, scene);
+  const { gate } = layout;
+  for (const x of gate.postXs) {
+    const post = CreateBox(`gate-post-${x}`, { width: gate.postSize.x, height: gate.postSize.y, depth: gate.postSize.z }, scene);
     applyPlanarUvs(post, photoUvScale(gateMat));
     post.material = gateMat;
-    addStaticBox(post, new Vector3(x, gateBase + 2.25, 24), new Vector3(0.8, 4.5, 0.8));
+    placeStatic(post, x, gate.base + gate.postSize.y / 2, gate.z);
   }
-  const lintel = CreateBox('gate-lintel', { width: 6.6, height: 0.7, depth: 1 }, scene);
+  const lintel = CreateBox('gate-lintel', { width: gate.lintel.width, height: gate.lintel.height, depth: gate.lintel.depth }, scene);
   applyPlanarUvs(lintel, photoUvScale(gateMat));
   lintel.material = gateMat;
-  lintel.position.set(0, gateBase + 4.85, 24);
-  lintel.receiveShadows = true;
-  renderQuality.addShadowCaster(lintel);
-  lintel.freezeWorldMatrix();
+  placeStatic(lintel, 0, gate.lintel.centerY, gate.z);
 
   // Crates: one source mesh, GPU instances for the rest (instanced rendering).
   const crateMat = photoMaterial(scene, 'crate', 'wood', { metersPerTile: 1.2 });
@@ -299,68 +299,15 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   crateSource.material = crateMat;
   crateSource.receiveShadows = true;
   renderQuality.addShadowCaster(crateSource);
-  const crateRng = rng.fork('crates');
-  let placed = 0;
-  const crates: { x: number; z: number }[] = [];
-  for (let attempt = 0; attempt < 400 && placed < 40; attempt++) {
-    const x = crateRng.range(-CRATE_AREA, CRATE_AREA);
-    const z = crateRng.range(-CRATE_AREA, CRATE_AREA);
-    const r = Math.hypot(x, z);
-    if (r < 18 || (Math.abs(x) < 5 && z > 18 && z < 30)) continue; // keep spawn and gate clear
-    if (Math.abs(x) < ROAD_HALF_WIDTH + 2 && z > 0) continue; // road to the village
-    if (Math.hypot(x - VILLAGE.center.x, z - VILLAGE.center.z) < VILLAGE.radius + 3) continue;
-    const instance = placed === 0 ? crateSource : crateSource.createInstance(`crate-${placed}`);
-    const base = baseHeight(x, z, 0.6);
-    instance.position.set(x, base + 0.6, z);
+  layout.crates.forEach((c, i) => {
+    const instance = i === 0 ? crateSource : crateSource.createInstance(`crate-${i}`);
+    instance.position.set(c.x, c.base + c.size / 2, c.z);
     instance.freezeWorldMatrix();
-    const e = world.createEntity();
-    world.add(e, StaticBoxC, { min: vec3(x - 0.6, base, z - 0.6), max: vec3(x + 0.6, base + 1.2, z + 0.6) });
-    staticColliders++;
-    crates.push({ x, z });
-    placed++;
-  }
-
-  // Forest: planned from the seed on the terrain, drawn with thin instances.
-  // A corridor north of the gate stays free (future road to the village).
-  const northRoad = (x: number, z: number): boolean => Math.abs(x) < 8 && z > 0;
-  const nearCrate = (x: number, z: number): boolean => crates.some((c) => Math.abs(c.x - x) < 2.5 && Math.abs(c.z - z) < 2.5);
-  const inVillage = (x: number, z: number): boolean =>
-    Math.hypot(x - VILLAGE.center.x, z - VILLAGE.center.z) < VILLAGE.radius + 4;
-  const trees = planTrees(terrain, {
-    seed,
-    biomes,
-    exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z),
   });
-  const forest = new Forest(scene, trees, renderQuality);
 
-  // Boulders: mostly in the highland; not on paths, in the village, at crates or trunks.
-  const treeCells = new Map<string, { x: number; z: number }[]>();
-  for (const t of trees) {
-    const key = `${Math.floor(t.x / 4)}:${Math.floor(t.z / 4)}`;
-    treeCells.set(key, [...(treeCells.get(key) ?? []), t]);
-  }
-  const nearTree = (x: number, z: number): boolean => {
-    const cx = Math.floor(x / 4);
-    const cz = Math.floor(z / 4);
-    for (let i = -1; i <= 1; i++) {
-      for (let j = -1; j <= 1; j++) {
-        if (treeCells.get(`${cx + i}:${cz + j}`)?.some((t) => Math.hypot(t.x - x, t.z - z) < 2.5)) return true;
-      }
-    }
-    return false;
-  };
-  const boulderPlan = planBoulders(terrain, {
-    seed,
-    biomes,
-    exclude: (x, z) => northRoad(x, z) || nearCrate(x, z) || inVillage(x, z) || nearTree(x, z),
-  });
-  const boulders = new Boulders(scene, boulderPlan, renderQuality);
-  for (const b of boulderPlan) {
-    if (Math.abs(b.x) > WORLD_HALF_SIZE + 4 || Math.abs(b.z) > WORLD_HALF_SIZE + 4) continue;
-    const c = boulderCollider(b);
-    world.add(world.createEntity(), StaticBoxC, { min: vec3(c.minX, c.minY, c.minZ), max: vec3(c.maxX, c.maxY, c.maxZ) });
-    staticColliders++;
-  }
+  // Forest and boulders: planned in the layout, drawn with thin instances.
+  const forest = new Forest(scene, layout.trees, renderQuality);
+  const boulders = new Boulders(scene, layout.boulders, renderQuality);
 
   // Grass and flowers, streamed around the camera; none on paths, in houses or the well.
   const houseFootprints = village.houses.map((house) => houseBounds(house));
@@ -372,59 +319,31 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
         if (x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) return 0;
       }
       if (Math.hypot(x - village.well.x, z - village.well.z) < village.well.radius + 0.4) return 0;
-      return 1 - pathWeight(x, z, village);
+      return 1 - layout.pathWeight(x, z);
     },
   });
-  for (const t of trees) {
-    // Trunk colliders only where the player can go.
-    if (Math.abs(t.x) > WORLD_HALF_SIZE + 2 || Math.abs(t.z) > WORLD_HALF_SIZE + 2) continue;
-    const h = TRUNK_COLLIDER_HALF * t.scale;
-    const e = world.createEntity();
-    world.add(e, StaticBoxC, {
-      min: vec3(t.x - h, t.y - 0.2, t.z - h),
-      max: vec3(t.x + h, t.y + TRUNK_COLLIDER_HEIGHT * t.scale, t.z + h),
-    });
-    staticColliders++;
-  }
 
-  // Village: one mesh per surface material (all houses together) + a box collider per house and the well.
+  // Village: one mesh per surface material (all houses together).
   for (const mesh of createVillage(scene, village)) {
     if (!mesh.name.endsWith('water') && !mesh.name.endsWith('glass')) renderQuality.addShadowCaster(mesh);
   }
-  for (const house of village.houses) {
-    const b = houseBounds(house);
-    const e = world.createEntity();
-    world.add(e, StaticBoxC, {
-      min: vec3(b.minX, house.y - 0.4, b.minZ),
-      max: vec3(b.maxX, house.y + house.wallHeight + house.roofHeight, b.maxZ),
-    });
-    staticColliders++;
-  }
-  {
-    const { x, z, y, radius } = village.well;
-    const e = world.createEntity();
-    world.add(e, StaticBoxC, { min: vec3(x - radius, y - 0.4, z - radius), max: vec3(x + radius, y + 0.9, z + radius) });
-    staticColliders++;
-  }
 
   // PBR showcase: roughness (left→right) × metallic (front/back row).
-  for (let i = 0; i < 6; i++) {
-    for (let m = 0; m < 2; m++) {
-      const roughness = 0.05 + i * 0.18;
-      const sphere = CreateSphere(`pbr-${i}-${m}`, { diameter: 1.1, segments: 24 }, scene);
-      sphere.material = pbr(scene, `pbr-${i}-${m}`, m === 1 ? '#d8b25a' : '#c23b3b', roughness, m);
-      const sx = -9 + i * 1.6;
-      const sz = -8 - m * 1.6;
-      const position = new Vector3(sx, terrain.heightAt(sx, sz) + 0.55, sz);
-      addStaticBox(sphere, position, new Vector3(1.1, 1.1, 1.1));
-    }
+  for (const s of layout.spheres) {
+    const name = `pbr-${Math.round((s.roughness - 0.05) / 0.18)}-${s.metallic}`;
+    const sphere = CreateSphere(name, { diameter: s.diameter, segments: 24 }, scene);
+    sphere.material = pbr(scene, name, s.metallic === 1 ? '#d8b25a' : '#c23b3b', s.roughness, s.metallic);
+    placeStatic(sphere, s.x, s.y, s.z);
   }
+
+  // Colliders: exactly the server's list, in the same order.
+  for (const box of layout.colliders) world.add(world.createEntity(), StaticBoxC, box);
 
   // --- Player ---------------------------------------------------------------
   const playerNode = new TransformNode('player', scene);
   // Low-poly body from the Character DNA, animated by the locomotion state machine.
   const characterMaterial = pbr(scene, 'characters', '#ffffff', 0.8);
-  let look = startLook;
+  let look = net ? net.own().look : options.startLook;
   const createCharacter = (): CharacterView => {
     const view = new CharacterView(scene, dnaFromSeed(lookSeed(look)), 'player', characterMaterial);
     view.root.parent = playerNode;
@@ -434,10 +353,15 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
   let character = createCharacter();
 
   const player = world.createEntity();
-  const spawn = createTransform(0, 0, 0, 0);
+  const own = net?.own();
+  const spawn = own ? createTransform(own.x, own.y, own.z, own.yaw) : createTransform(0, 0, 0, 0);
   world.add(player, TransformC, spawn);
-  world.add(player, PreviousTransformC, createTransform(0, 0, 0, 0));
-  world.add(player, CharacterBodyC, { velocity: vec3(), radius: 0.4, grounded: true });
+  world.add(player, PreviousTransformC, createTransform(spawn.position.x, spawn.position.y, spawn.position.z, spawn.yaw));
+  world.add(player, CharacterBodyC, {
+    velocity: own ? vec3(own.vx, own.vy, own.vz) : vec3(),
+    radius: PLAYER_RADIUS,
+    grounded: own ? own.grounded : true,
+  });
   world.add(player, CharacterMotorC, { ...DEFAULT_MOTOR });
   world.add(player, MoveIntentC, emptyIntent());
   world.add(player, RenderNodeC, playerNode);
@@ -445,35 +369,96 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
 
   // --- Villagers: five NPCs with daily routines (local state machines, no AI calls) ---
   const villageNav = buildVillageNav(village);
-  const villagers = new Villagers(
-    scene,
-    world,
-    villageNav,
-    defaultVillagers(villageNav, seed),
-    clock,
-    groundHeight,
-    characterMaterial,
-    renderQuality,
-  );
+  const profiles = defaultVillagers(villageNav, seed);
+  const villagers = new Villagers(scene, world, profiles, characterMaterial, renderQuality);
+  // Single player: simulated here. Multiplayer: the server simulates them, we draw its states.
+  const villagerSim = net ? null : new VillagerSim(villageNav, profiles, clock.hours, groundHeight);
+  if (villagerSim) villagers.copyFromSim(villagerSim, true);
 
   // --- Systems ---------------------------------------------------------------
   const actions = createPlayerActions();
   const keyboard = new KeyboardInput(actions);
   const touch = new TouchControls(actions, document.body, { axisX: TOUCH_STICK_X, axisY: TOUCH_STICK_Y });
+  const movement = createCharacterMovementSystem(layout.movement);
+  const remotePlayers = net ? new RemotePlayers(scene, world, characterMaterial, renderQuality) : null;
+  const predictor = new Predictor(DEFAULT_MOTOR, layout.movement, core.clock.stepSeconds, own?.ack ?? 0);
+  const smoother = new CorrectionSmoother();
+  const correction = { max: 0, last: 0, count: 0 };
+
+  core.addFixedSystem(createPlayerInputSystem(actions, player, () => camera.yaw));
+  if (net && remotePlayers) {
+    // --- Multiplayer: predict the own player, send its commands, follow the server ---
+    const outbox: InputCommand[] = [];
+    core.addFixedSystem({
+      name: 'net-input',
+      update: ({ tick }) => {
+        outbox.push(predictor.record(world.require(player, MoveIntentC)));
+        if (tick % SEND_EVERY_STEPS === 0) net.sendInputs(outbox.splice(0));
+      },
+    });
+    net.onPatch = (server) => {
+      const t = world.require(player, TransformC);
+      const delta = predictor.reconcile(server, t, world.require(player, CharacterBodyC));
+      // Keep the interpolated pose continuous; the smoother hides the jump on screen.
+      const prev = world.require(player, PreviousTransformC);
+      prev.position.x += delta.x;
+      prev.position.y += delta.y;
+      prev.position.z += delta.z;
+      smoother.add(delta);
+      const length = Math.hypot(delta.x, delta.y, delta.z);
+      correction.last = length;
+      correction.max = Math.max(correction.max, length);
+      if (length > 1e-6) correction.count++;
+      // The server owns the clock: follow its time and speed.
+      clock.setHours(net.hours);
+      clock.timeScale = net.timeScale;
+    };
+    net.onPlayersChanged = () => remotePlayers.sync(net.players);
+    remotePlayers.sync(net.players);
+    core
+      .addFixedSystem({ name: 'world-clock', update: ({ dt }) => clock.advance(dt) })
+      .addFixedSystem(createTransformSnapshotSystem())
+      .addFixedSystem(movement)
+      .addFrameSystem({
+        // Others and villagers as the server had them a moment ago (interpolated between two states).
+        name: 'net-interpolation',
+        update: ({ dt }) => {
+          const time = net.renderTime();
+          remotePlayers.update(net.players, time, dt);
+          net.npcs.forEach((npc, i) => {
+            const s = npc.track.sample(time);
+            if (s) villagers.setPose(i, s.x, s.y, s.z, s.yaw, { visible: s.visible, speed: s.speed, verticalSpeed: s.vy, grounded: s.grounded }, true);
+          });
+        },
+      })
+      .addFrameSystem(createRenderSyncSystem())
+      .addFrameSystem({
+        name: 'net-correction',
+        update: ({ dt }) => {
+          smoother.update(dt);
+          playerNode.position.x += smoother.offset.x;
+          playerNode.position.y += smoother.offset.y;
+          playerNode.position.z += smoother.offset.z;
+        },
+      });
+  } else if (villagerSim) {
+    core
+      .addFixedSystem({ name: 'world-clock', update: ({ dt }) => clock.advance(dt) })
+      .addFixedSystem(createTransformSnapshotSystem())
+      .addFixedSystem({ name: 'npc-sim', update: ({ dt }) => villagerSim.step(clock.hours, layout.movement, dt) })
+      .addFixedSystem(movement)
+      .addFixedSystem({
+        // Characters do not walk through each other: the player and visible NPCs share the push half and half.
+        name: 'character-separation',
+        update: () => {
+          const p = world.require(player, TransformC).position;
+          separateAll([{ p, r: PLAYER_RADIUS }, ...villagerSim.bodies()]);
+          villagers.copyFromSim(villagerSim);
+        },
+      })
+      .addFrameSystem(createRenderSyncSystem());
+  }
   core
-    .addFixedSystem(createPlayerInputSystem(actions, player, () => camera.yaw))
-    .addFixedSystem({ name: 'world-clock', update: ({ dt }) => clock.advance(dt) })
-    .addFixedSystem(villagers.brainSystem())
-    .addFixedSystem(createTransformSnapshotSystem())
-    .addFixedSystem(
-      createCharacterMovementSystem({
-        gravity: 20,
-        groundHeight,
-        bounds: { minX: -WORLD_HALF_SIZE, maxX: WORLD_HALF_SIZE, minZ: -WORLD_HALF_SIZE, maxZ: WORLD_HALF_SIZE },
-      }),
-    )
-    .addFixedSystem(villagers.separationSystem(player))
-    .addFrameSystem(createRenderSyncSystem())
     .addFrameSystem({
       // Animation follows what the simulation did: speed, vertical speed, ground contact.
       name: 'character-animation',
@@ -510,11 +495,29 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
       update: () => groundCover.update(camera.camera.position.x, camera.camera.position.z),
     });
 
+  const npcs = (): NpcInfo[] => {
+    if (villagerSim) return villagerSim.info();
+    return profiles.map((profile, i) => {
+      const remote = net?.npcs[i];
+      const pose = villagers.poseOf(i);
+      return {
+        id: profile.id,
+        name: profile.name,
+        role: profile.role,
+        state: remote?.state ?? 'inside',
+        activity: remote?.activity ?? '',
+        place: remote?.place ?? '',
+        ...pose,
+      };
+    });
+  };
+
   return {
     player,
     camera,
     environment,
     clock,
+    layout,
     terrain,
     terrainChunks,
     forest,
@@ -525,12 +528,35 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     renderOrder,
     touch,
     renderQuality,
-    staticColliders,
+    staticColliders: layout.colliders.length,
     playerTransform: () => world.require(player, TransformC),
     playerBody: () => world.require(player, CharacterBodyC),
     character: () => character,
     villagers,
+    npcs,
+    nearestNpc: (x, z, maxDistance) => nearestNpc(npcs(), x, z, maxDistance),
     look: () => look,
+    setTimeScale: (scale) => {
+      if (net) net.sendTimeScale(scale);
+      else clock.timeScale = scale;
+    },
+    net: () =>
+      net && remotePlayers
+        ? {
+            status: net.status,
+            sessionId: net.sessionId,
+            resumed: net.resumed,
+            rtt: net.rtt,
+            reconnects: net.reconnects,
+            players: net.players.size,
+            pending: predictor.pendingCount,
+            seq: predictor.lastSeq,
+            maxCorrection: correction.max,
+            lastCorrection: correction.last,
+            corrections: correction.count,
+            remote: remotePlayers.positions(),
+          }
+        : null,
     textures: () => {
       const detail = photoMaterialDetail(scene);
       return {
@@ -542,10 +568,16 @@ export function createTestWorld(runtime: BrowserRuntime, seed: string, startHour
     },
     nextLook: () => {
       character.dispose();
-      look++;
+      look = (look + 1) % 1_000_000;
       character = createCharacter();
+      net?.sendLook(look);
     },
     dispose: () => {
+      if (net) {
+        net.onPatch = null;
+        net.onPlayersChanged = null;
+      }
+      remotePlayers?.dispose();
       villagers.dispose();
       character.dispose();
       keyboard.dispose();
