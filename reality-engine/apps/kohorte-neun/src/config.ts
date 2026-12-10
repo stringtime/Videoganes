@@ -10,17 +10,20 @@ export interface KohorteConfig {
   debug: boolean;
 }
 
+/** Session flag set after WebGPU rejected the scene; later loads of this tab use WebGL 2. */
+export const WEBGL_FALLBACK_KEY = 'kohorte.webgl2-fallback';
+
 /**
  * URL parameters: ?renderer=auto|webgpu|webgl2 ?quality=auto|low|medium|high|ultra
  * ?seed=<text> ?stats=1 ?debug=1. Unknown values fall back to defaults.
  */
-export function readConfig(search: string): KohorteConfig {
+export function readConfig(search: string, fallbackToWebgl2 = false): KohorteConfig {
   const params = new URLSearchParams(search);
   const renderer = params.get('renderer');
   const quality = params.get('quality');
   const seed = params.get('seed');
   return {
-    backend: isBackendPreference(renderer) ? renderer : 'auto',
+    backend: isBackendPreference(renderer) ? renderer : fallbackToWebgl2 ? 'webgl2' : 'auto',
     quality: quality === 'auto' || isQualityTier(quality) ? quality : 'auto',
     seed: seed && seed.length <= 64 ? seed : 'veyra',
     showStats: params.get('stats') === '1',

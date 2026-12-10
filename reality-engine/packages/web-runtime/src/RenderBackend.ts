@@ -92,3 +92,28 @@ export async function createRenderEngine(
     : String(gl.getParameter(gl.RENDERER));
   return { engine, backend: { kind: 'webgl2', reason: fallbackReason || 'best available', adapter } };
 }
+
+/** The part of a WebGPU device's error event that is reported. */
+export interface GpuValidationError {
+  message: string;
+}
+
+interface UncapturedErrorTarget {
+  addEventListener(type: 'uncapturederror', listener: (event: { error: GpuValidationError }) => void): void;
+  removeEventListener(type: 'uncapturederror', listener: (event: { error: GpuValidationError }) => void): void;
+}
+
+/**
+ * Reports WebGPU errors that no error scope caught (invalid pipelines, invalid
+ * command buffers, …). One such error usually means a whole frame was dropped:
+ * WebGPU rejects the command buffer and nothing is presented, while WebGL 2
+ * would still draw. Returns an unsubscribe function; a no-op on WebGL 2.
+ */
+export function watchGpuErrors(engine: AbstractEngine, listener: (error: GpuValidationError) => void): () => void {
+  // Babylon keeps the GPUDevice private; it is the documented WebGPU event target.
+  const device = (engine as unknown as { _device?: UncapturedErrorTarget })._device;
+  if (!(engine instanceof WebGPUEngine) || !device) return () => {};
+  const handler = (event: { error: GpuValidationError }): void => listener(event.error);
+  device.addEventListener('uncapturederror', handler);
+  return () => device.removeEventListener('uncapturederror', handler);
+}

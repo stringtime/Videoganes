@@ -1,5 +1,6 @@
 import {
   Color3,
+  VertexBuffer,
   Constants,
   CreateBox,
   CreateCylinder,
@@ -28,19 +29,14 @@ import { groupIntoTiles, scatterPoints } from '@reality/world-engine';
 import { DaylightEnvironment, createNormalMap, type DaylightOptions, type RenderQuality } from '@reality/web-runtime';
 import type { MissionDef, Theme, WallDef } from './data.js';
 import { buildValley, jungleFlats, rectDistance, type Valley } from './jungleTerrain.js';
+import { TINT_GAIN, photoMaterial, scaleUvs, type PhotoOptions, type PhotoSlot } from './photo.js';
 import {
-  barkTexture,
-  campGround,
-  campWood,
-  concrete,
   coneTexture,
   doorTexture,
   fernTexture,
   grassTexture,
-  jungleGround,
   metalFloor,
   metalWall,
-  rockTexture,
 } from './textures.js';
 
 const TREE_COLLIDER = 0.4;
@@ -254,22 +250,27 @@ class WorldBuilder {
     return m;
   }
 
+  /** Photo material of the engine's texture set; normal and ARM maps from tier medium up. */
+  photo(name: string, slot: PhotoSlot, options: Omit<PhotoOptions, 'detail'> = {}): PBRMaterial {
+    return photoMaterial(this.scene, name, slot, { ...options, detail: this.quality.tier !== 'low' });
+  }
+
   /** Collider standing on the ground (reaches a little below it on slopes). */
   collider(cx: number, cz: number, w: number, d: number, h: number): StaticBox {
     const { min, max } = this.rangeUnder(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2);
     return boxCollider(cx, cz, w, d, h, min - 0.6, max + h);
   }
 
-  ground(texture: Texture, roughness: number, metallic = 0): void {
+  /** Flat ground; the texture repeats every `tile` metres (baked into the UVs, no texture matrix). */
+  ground(material: PBRMaterial, tile = 10): void {
     const w = this.W + 90;
     const d = this.D + 90;
     const ground = this.keep(CreateGround('ground', { width: w, height: d }, this.scene));
     ground.position.set(this.W / 2, 0, this.D / 2);
-    texture.uScale = w / 10;
-    texture.vScale = d / 10;
-    const m = this.pbr('ground', texture, roughness, metallic);
-    m.environmentIntensity = 0.5;
-    ground.material = m;
+    const uvs = ground.getVerticesData(VertexBuffer.UVKind);
+    if (uvs) ground.setVerticesData(VertexBuffer.UVKind, scaleUvs(uvs, w / tile, d / tile), false);
+    material.environmentIntensity = Math.min(material.environmentIntensity, 0.5);
+    ground.material = material;
     ground.receiveShadows = true;
     ground.freezeWorldMatrix();
   }
@@ -396,35 +397,34 @@ function buildJungle(
 
   // --- terrain: one mesh for the valley and its ridges, vertex-tinted by slope and height
   const floorLevel = valley.heightAt(W / 2, D / 2);
-  const moss = [0.62, 0.78, 0.5] as const;
-  const mud = [0.78, 0.66, 0.5] as const;
-  const dark = [0.5, 0.6, 0.42] as const;
+  // Linear average colors of the photo ground (×TINT_GAIN below): mossy floor, darker heights, bare mud on slopes.
+  const moss = [0.11, 0.15, 0.06] as const;
+  const mud = [0.2, 0.15, 0.09] as const;
+  const dark = [0.07, 0.1, 0.045] as const;
   const data = buildTerrainMeshData(valley.field, (height, normalY) => {
     const steep = Math.min(1, Math.max(0, (0.97 - normalY) * 6));
     const high = Math.min(1, Math.max(0, (height - floorLevel - 2) / 10));
     const base = moss.map((c, k) => c + (dark[k]! - c) * high);
-    return base.map((c, k) => c + (mud[k]! - c) * steep) as unknown as readonly [number, number, number];
+    return base.map((c, k) => (c + (mud[k]! - c) * steep) * TINT_GAIN) as unknown as readonly [number, number, number];
   });
   const terrain = b.keep(new Mesh('valley', scene));
   const vd = new VertexData();
   vd.positions = data.positions;
   vd.normals = data.normals;
-  vd.uvs = data.uvs;
+  // Terrain UVs run 0 … 1 across the field; the forest-floor photo repeats every 2.5 m.
+  vd.uvs = scaleUvs(data.uvs, valley.field.size / 2.5);
   vd.indices = data.indices;
   if (data.colors) vd.colors = data.colors;
   vd.applyToMesh(terrain);
   terrain.position.set(valley.centerX, 0, valley.centerZ);
-  const groundTex = jungleGround(scene, rng.fork('ground'));
-  groundTex.uScale = groundTex.vScale = valley.field.size / 9;
-  const groundMat = b.pbr('valley', groundTex, 0.96);
-  groundMat.environmentIntensity = 0.5;
+  const groundMat = b.photo('valley', 'ground', { environmentIntensity: 0.5 });
   terrain.material = groundMat;
   terrain.receiveShadows = true;
   terrain.freezeWorldMatrix();
 
   // --- ruins: stone walls on the slope, moss caps on top
-  const rockTex = rockTexture(scene, rng.fork('rock'));
-  const wallMat = b.pbr('ruin-wall', rockTex, 0.9);
+  const wallMat = b.photo('ruin-wall', 'stone', { environmentIntensity: 0.7 });
+  wallMat.albedoColor = new Color3(0.78, 0.86, 0.74); // damp, slightly green stone
   b.walls(() => 3.6, () => wallMat, wallMat);
   const caps = b.mission.walls.map((w) => {
     const top = b.rangeUnder(w.x, w.z, w.x + w.w, w.z + w.d).max + 3.6;
@@ -437,9 +437,10 @@ function buildJungle(
   const trunkGeo = CreateCylinder('trunk-geo', { diameterTop: 0.52, diameterBottom: 0.84, height: 1, tessellation: 8 }, scene);
   trunkGeo.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
   const crownGeo = CreateIcoSphere('crown-geo', { radius: 1, subdivisions: 1, flat: true }, scene);
-  const bark = barkTexture(scene, rng.fork('bark'));
-  bark.vScale = 4;
-  const barkMat = b.pbr('bark', bark, 0.95);
+  // Bark photo: ~2 repeats around the trunk, 6 along it (trunks are 9–20 m tall instances).
+  const trunkUvs = trunkGeo.getVerticesData(VertexBuffer.UVKind);
+  if (trunkUvs) trunkGeo.setVerticesData(VertexBuffer.UVKind, scaleUvs(trunkUvs, 2, 6), false);
+  const barkMat = b.photo('bark', 'bark-broadleaf', { environmentIntensity: 0.7 });
   const crownMat = b.pbr('crowns', '#ffffff', 0.85);
   crownMat.albedoColor = Color3.White();
   type TreeParts = { trunks: Array<{ m: Matrix }>; crowns: Array<{ m: Matrix; c: Color3 }>; roots: Array<{ m: Matrix }>; vines: Array<{ m: Matrix }> };
@@ -555,7 +556,12 @@ function buildJungle(
     const s = rockRng.range(0.3, 0.9);
     rocks.push({ m: trs(x, ground(x, z) + s * 0.15, z, rockRng.range(0, 6), s, s * 0.6, s * rockRng.range(0.8, 1.3)) });
   });
-  b.instanced('rocks', CreateIcoSphere('rocks', { radius: 1, subdivisions: 1, flat: true }, scene), b.pbr('rocks', rockTex, 0.9), rocks, true);
+  const rockGeo = CreateIcoSphere('rocks', { radius: 1, subdivisions: 1, flat: true }, scene);
+  const rockUvs = rockGeo.getVerticesData(VertexBuffer.UVKind);
+  if (rockUvs) rockGeo.setVerticesData(VertexBuffer.UVKind, scaleUvs(rockUvs, 3, 1.5), false);
+  const rockMat = b.photo('rocks', 'rock');
+  rockMat.albedoColor = new Color3(0.3, 0.32, 0.26).scale(TINT_GAIN);
+  b.instanced('rocks', rockGeo, rockMat, rocks, true);
 
   // --- signal relay (objective 1) with a blinking light
   const relay = b.mission.objectives[0];
@@ -587,13 +593,15 @@ function foliageMaterial(scene: Scene, name: string, texture: Texture): PBRMater
   m.backFaceCulling = false;
   m.roughness = 0.8;
   m.environmentIntensity = 0.4;
+  m.forceIrradianceInFragment = true; // one varying less: headroom below WebGPU's limit of 16
   return m;
 }
 
 function buildBunker(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { update: (f: WorldFrame) => void } {
   const { scene, rng, W, D } = b;
   const H = 5;
-  b.ground(metalFloor(scene, rng.fork('floor')), 0.55, 0.3);
+  const floor = b.pbr('ground', metalFloor(scene, rng.fork('floor')), 0.55, 0.3);
+  b.ground(floor);
   const wallMat = b.pbr('bunker-wall', metalWall(scene, rng.fork('wall')), 0.5, 0.45);
   const doorMat = b.pbr('blast-door', doorTexture(scene, rng.fork('door')), 0.6, 0.4);
   doorMat.emissiveColor = linear('#401000');
@@ -671,9 +679,13 @@ function buildBunker(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot'> & { upd
 
 function buildCamp(b: WorldBuilder): Pick<MissionWorld, 'shuttleSpot' | 'fires'> & { update: (f: WorldFrame) => void } {
   const { scene, rng, W, D } = b;
-  b.ground(campGround(scene, rng.fork('ground')), 0.95);
-  const wood = b.pbr('camp-wood', campWood(scene, rng.fork('wood')), 0.85);
-  const conc = b.pbr('concrete', concrete(scene, rng.fork('concrete')), 0.9);
+  const campFloor = b.photo('ground', 'ground', { environmentIntensity: 0.5 });
+  campFloor.albedoColor = new Color3(0.3, 0.26, 0.2).scale(TINT_GAIN); // trampled, dusty earth
+  b.ground(campFloor, 3);
+  // Box UVs repeat every 3 m (see `box`): planks and plastered concrete in real scale.
+  const wood = b.photo('camp-wood', 'wood');
+  const conc = b.photo('concrete', 'plaster', { bumpLevel: 0.8 });
+  conc.albedoColor = new Color3(0.42, 0.42, 0.4).scale(TINT_GAIN);
   const doorMat = b.pbr('cell-door', doorTexture(scene, rng.fork('door')), 0.6, 0.4);
   // Thin walls are the concrete cell block (tall); thick ones are stacked crates.
   const height = (w: WallDef): number => (Math.min(w.w, w.d) <= 2.1 ? 4.2 : 2.6);

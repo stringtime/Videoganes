@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -50,6 +51,8 @@ export default defineConfig(({ mode }) => {
   return {
     // Relative asset paths: the build runs from any folder or static host.
     base: './',
+    // The engine's shared photo textures (CC0, see its LICENSE.md) – one copy for both apps.
+    publicDir: fileURLToPath(new URL('../game-client/public', import.meta.url)),
     plugins: cdn ? [babylonFromCdn()] : [],
     server: { port: 5175, strictPort: true, host: true },
     preview: { port: 4175, strictPort: true },

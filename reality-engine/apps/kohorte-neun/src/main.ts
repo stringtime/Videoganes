@@ -1,6 +1,6 @@
 import { QUALITY_TIERS } from '@reality/engine-core';
-import { BrowserRuntime, PerformanceOverlay } from '@reality/web-runtime';
-import { readConfig } from './config.js';
+import { BrowserRuntime, PerformanceOverlay, watchGpuErrors } from '@reality/web-runtime';
+import { WEBGL_FALLBACK_KEY, readConfig } from './config.js';
 import { KohorteGame, type GameSnapshot } from './game/Game.js';
 
 /** State exposed for automated browser tests and debugging. */
@@ -30,12 +30,44 @@ function showFatal(error: unknown): void {
   document.getElementById('fatal')?.removeAttribute('hidden');
 }
 
+function readSessionFlag(): boolean {
+  try {
+    return window.sessionStorage.getItem(WEBGL_FALLBACK_KEY) === '1';
+  } catch {
+    return false; // storage blocked (sandboxed frame): no fallback memory
+  }
+}
+
+/** True if the flag was stored, so a reload will pick WebGL 2 (never reload in a loop). */
+function writeSessionFlag(): boolean {
+  try {
+    window.sessionStorage.setItem(WEBGL_FALLBACK_KEY, '1');
+    return window.sessionStorage.getItem(WEBGL_FALLBACK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 async function boot(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas #render-canvas not found');
-  const config = readConfig(window.location.search);
+  const fellBack = readSessionFlag();
+  const config = readConfig(window.location.search, fellBack);
 
   const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality });
+  if (fellBack && config.backend === 'webgl2') console.warn('[kohorte] WebGPU rejected the scene earlier in this tab; using WebGL 2');
+  // A WebGPU validation error drops whole frames (black screen) where WebGL 2
+  // would still draw. During start-up, fall back to WebGL 2 once for this tab
+  // unless WebGPU was requested explicitly.
+  if (runtime.backend.kind === 'webgpu' && config.backend === 'auto') {
+    const startedAt = performance.now();
+    const stop = watchGpuErrors(runtime.engine, (error) => {
+      if (performance.now() - startedAt > 20_000) return stop();
+      console.error(`[kohorte] WebGPU error, reloading with WebGL 2: ${error.message.split('\n')[0]}`);
+      stop();
+      if (writeSessionFlag()) window.location.reload();
+    });
+  }
   const game = new KohorteGame(runtime, { seed: config.seed, debug: config.debug });
   if (config.quality !== 'auto') runtime.setQuality(config.quality);
 

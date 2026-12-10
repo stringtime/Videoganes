@@ -38,7 +38,9 @@ Touch: virtueller Stick unten links (Vollausschlag = rennen), Sprung-Taste unten
 pnpm dev:kohorte    # http://localhost:5175
 ```
 
-Zusätzliche URL-Parameter: `stats=1` (Leistungsdaten sofort zeigen), `debug=1` (Test-Hooks auf `window.__KOHORTE__.debug`).
+Zusätzliche URL-Parameter: `stats=1` (Leistungsdaten sofort zeigen), `debug=1` (Test-Hooks auf `window.__KOHORTE__.debug`),
+`renderer=webgpu|webgl2` (meldet WebGPU beim Start einen Validierungsfehler, lädt das Spiel einmal pro Tab mit WebGL 2 neu,
+außer `renderer=webgpu` ist gesetzt). Die Foto-Texturen liegen in `apps/game-client/public/textures` und werden mit ausgeliefert.
 
 Steuerung: **WASD** bewegen · **Shift** sprinten · **Maus** zielen (Klick sperrt den Mauszeiger) · **Linksklick** feuern ·
 **Rechtsklick/G** Granate · **R** nachladen · **Q** Position halten/folgen · **E** Feuer auf Ziel · **F** Kamerad wiederbeleben ·

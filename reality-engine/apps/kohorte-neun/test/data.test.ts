@@ -129,4 +129,10 @@ describe('readConfig', () => {
     expect(bad.quality).toBe('auto');
     expect(bad.seed).toBe('veyra');
   });
+
+  it('uses WebGL 2 after a WebGPU failure in this tab, unless a renderer is requested', () => {
+    expect(readConfig('', true).backend).toBe('webgl2');
+    expect(readConfig('?renderer=webgpu', true).backend).toBe('webgpu');
+    expect(readConfig('?renderer=auto', true).backend).toBe('auto');
+  });
 });
