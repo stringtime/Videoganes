@@ -23,8 +23,9 @@ import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './Q
 /**
  * Applies a QualityProfile to the Babylon scene: resolution, post-processing
  * pipeline (HDR, Khronos-neutral tonemapping, bloom, MSAA/FXAA), cascaded shadows and
- * view distance, plus the optional extras of higher tiers: SSAO, a filmic
- * finish and volumetric sun shafts. Shadow casters are tracked here so the
+ * view distance, plus optional extras that a scene asks for (`enableExtras`,
+ * `enableSunShafts`) and that higher tiers then show: SSAO, a filmic finish
+ * and volumetric sun shafts. Shadow casters are tracked here so the
  * shadow generator can be rebuilt when its resolution changes.
  */
 export class RenderQuality {
@@ -116,13 +117,30 @@ export class RenderQuality {
    * (the direction the light travels). Occluders such as tree crowns cut the
    * light into beams. Shown on tiers whose profile enables sun shafts.
    */
+  /**
+   * Opt in to SSAO and the filmic finish (grain, sharpening, chromatic
+   * aberration); each is shown on the tiers whose profile enables it. Off by
+   * default: they change a scene's look and cost GPU time.
+   */
+  enableExtras(extras: { ambientOcclusion?: boolean; filmic?: boolean }): void {
+    this.aoRequested = extras.ambientOcclusion ?? this.aoRequested;
+    this.filmicRequested = extras.filmic ?? this.filmicRequested;
+    if (!this.current) return;
+    this.applyFilmic(this.current.filmic);
+    this.applyAmbientOcclusion(this.current);
+  }
+
+  private aoRequested = false;
+  private filmicRequested = false;
+
   enableSunShafts(direction: Vector3, color = '#fff0cc'): void {
     this.shaftsRequest = { direction: direction.normalizeToNew(), color: Color3.FromHexString(color) };
     this.disposeShafts();
     if (this.current) this.applySunShafts(this.current);
   }
 
-  private applyFilmic(on: boolean): void {
+  private applyFilmic(tierAllows: boolean): void {
+    const on = tierAllows && this.filmicRequested;
     const p = this.pipeline;
     p.grainEnabled = on;
     p.chromaticAberrationEnabled = on;
@@ -138,7 +156,7 @@ export class RenderQuality {
 
   private applyAmbientOcclusion(profile: QualityProfile): void {
     const ao = profile.ambientOcclusion;
-    if (!ao.enabled) {
+    if (!ao.enabled || !this.aoRequested) {
       this.ssao?.dispose(true);
       this.ssao = null;
       return;

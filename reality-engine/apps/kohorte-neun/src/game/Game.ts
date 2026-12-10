@@ -472,6 +472,7 @@ export class KohorteGame {
     pipeline.imageProcessing.vignetteWeight = 2.2;
     pipeline.imageProcessing.vignetteColor.set(0.05, 0.02, 0, 0);
     // Sun shafts through the canopy (jungle) and the dusty dusk light (camp); none indoors.
+    q.enableExtras({ ambientOcclusion: true, filmic: true });
     if (this.mission.theme !== 'metal') q.enableSunShafts(world.environment.sun.direction, this.mission.theme === 'camp' ? '#ffb070' : '#fff0c8');
     runtime.setQualityApplier((tier) => q.apply(tier));
 
