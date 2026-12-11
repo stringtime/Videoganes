@@ -13,7 +13,9 @@ export {
   QUALITY_PROFILES,
   hardwareScalingLevel,
   pickInitialTier,
+  tunedProfile,
   type QualityProfile,
+  type QualityProfileOverrides,
   type DeviceHints,
 } from './QualityProfiles.js';
 export {

@@ -18,7 +18,7 @@ import {
   type Scene,
 } from './babylon.js';
 import type { QualityTier } from '@reality/engine-core';
-import { QUALITY_PROFILES, hardwareScalingLevel, type QualityProfile } from './QualityProfiles.js';
+import { hardwareScalingLevel, tunedProfile, type QualityProfile, type QualityProfileOverrides } from './QualityProfiles.js';
 
 /**
  * Applies a QualityProfile to the Babylon scene: resolution, post-processing
@@ -103,8 +103,16 @@ export class RenderQuality {
     if (this.current) this.camera.maxZ = Math.min(this.current.viewDistance, meters);
   }
 
+  private overrides: QualityProfileOverrides = {};
+
+  /** A game's adjustments of the tiers (see `tunedProfile`); re-applies the current tier. */
+  setProfileOverrides(overrides: QualityProfileOverrides): void {
+    this.overrides = overrides;
+    if (this.current) this.apply(this.current.tier);
+  }
+
   apply(tier: QualityTier): void {
-    const profile = QUALITY_PROFILES[tier];
+    const profile = tunedProfile(tier, this.overrides);
     const previous = this.current;
     this.current = profile;
 
@@ -267,7 +275,9 @@ export class RenderQuality {
     generator.bias = 0.004;
     generator.normalBias = 0.02;
     generator.usePercentageCloserFiltering = profile.shadows.pcf;
-    generator.filteringQuality = CascadedShadowGenerator.QUALITY_MEDIUM;
+    const pcfQuality = profile.shadows.pcfQuality ?? 'medium';
+    generator.filteringQuality =
+      pcfQuality === 'low' ? CascadedShadowGenerator.QUALITY_LOW : pcfQuality === 'high' ? CascadedShadowGenerator.QUALITY_HIGH : CascadedShadowGenerator.QUALITY_MEDIUM;
     generator.transparencyShadow = false;
     for (const mesh of this.casters) generator.addShadowCaster(mesh, false);
     this.shadowGenerator = generator;

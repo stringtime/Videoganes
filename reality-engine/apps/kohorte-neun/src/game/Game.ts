@@ -54,7 +54,7 @@ import {
   FirstPersonCamera,
   GamepadInput,
   KeyboardInput,
-  QUALITY_PROFILES,
+  tunedProfile,
   RenderNodeC,
   RenderOrder,
   RenderQuality,
@@ -77,6 +77,7 @@ import {
   type ModelTemplate,
 } from './models.js';
 import { Music } from './music.js';
+import { KOHORTE_QUALITY } from './qualityTuning.js';
 import { buildEnemyBody, buildSoldierBody } from './soldierBody.js';
 import { SoldierTemplate } from './soldierFigure.js';
 import { combatTarget } from './musicMath.js';
@@ -456,12 +457,13 @@ export class KohorteGame {
         else pendingCasters.push(mesh);
       },
       // Ground-cover density and texture detail follow the tier the world is built for.
-      profile: QUALITY_PROFILES[runtime.quality.tier],
+      profile: tunedProfile(runtime.quality.tier, KOHORTE_QUALITY),
       tier: runtime.quality.tier,
     } as unknown as RenderQuality;
     const world = buildMissionWorld(scene, this.mission, casterProxy, this.options.seed);
     this.world = world;
     const q = new RenderQuality(runtime.engine, scene, this.camera.camera, world.environment.sun);
+    q.setProfileOverrides(KOHORTE_QUALITY);
     quality = q;
     for (const mesh of pendingCasters) q.addShadowCaster(mesh);
     this.renderQuality = q;

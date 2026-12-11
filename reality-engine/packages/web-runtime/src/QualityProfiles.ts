@@ -8,7 +8,12 @@ export interface QualityProfile {
   maxPixelRatio: number;
   /** Additional resolution scale (1 = native, 0.75 = 75%). */
   renderScale: number;
-  shadows: { enabled: boolean; mapSize: number; cascades: number; distance: number; pcf: boolean };
+  /**
+   * `pcfQuality` (default 'medium'): taps of the soft shadow filter. Every lit
+   * fragment pays it per cascade, which dominates on integrated GPUs in dense
+   * alpha-tested foliage; 'low' is a single hardware-filtered tap.
+   */
+  shadows: { enabled: boolean; mapSize: number; cascades: number; distance: number; pcf: boolean; pcfQuality?: 'low' | 'medium' | 'high' };
   msaaSamples: number;
   fxaa: boolean;
   bloom: boolean;
@@ -82,6 +87,22 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = O
     groundCover: { distance: 60, density: 1 },
   },
 });
+
+/** Per-game adjustments of the engine's tiers (a nested object such as `shadows` is merged field by field). */
+export type QualityProfileOverrides = Partial<Record<QualityTier, { [K in keyof Omit<QualityProfile, 'tier'>]?: QualityProfile[K] extends object ? Partial<QualityProfile[K]> : QualityProfile[K] }>>;
+
+/** The engine profile of `tier` with a game's overrides applied (pure; the defaults stay untouched). */
+export function tunedProfile(tier: QualityTier, overrides: QualityProfileOverrides = {}): QualityProfile {
+  const base = QUALITY_PROFILES[tier];
+  const patch = overrides[tier];
+  if (!patch) return base;
+  const result: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const current = result[key];
+    result[key] = value && typeof value === 'object' && current && typeof current === 'object' ? { ...current, ...value } : value;
+  }
+  return result as unknown as QualityProfile;
+}
 
 /** Hardware scaling level for Babylon: >1 renders fewer pixels than the canvas. */
 export function hardwareScalingLevel(profile: QualityProfile, devicePixelRatio: number): number {

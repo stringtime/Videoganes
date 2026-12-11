@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QUALITY_TIERS } from '@reality/engine-core';
-import { QUALITY_PROFILES, hardwareScalingLevel, pickInitialTier } from '../src/QualityProfiles.js';
+import { QUALITY_PROFILES, hardwareScalingLevel, pickInitialTier, tunedProfile } from '../src/QualityProfiles.js';
 import { isBackendPreference } from '../src/RenderBackend.js';
 
 describe('QualityProfiles', () => {
@@ -23,6 +23,17 @@ describe('QualityProfiles', () => {
       prevShadow = shadowCost;
       prevCover = coverCost;
     }
+  });
+
+  it('applies per-game overrides field by field without touching the defaults', () => {
+    const before = JSON.stringify(QUALITY_PROFILES);
+    const medium = tunedProfile('medium', { medium: { maxPixelRatio: 1, shadows: { pcfQuality: 'low' }, sunShafts: { enabled: false } } });
+    expect(medium.maxPixelRatio).toBe(1);
+    expect(medium.shadows).toEqual({ ...QUALITY_PROFILES.medium.shadows, pcfQuality: 'low' });
+    expect(medium.sunShafts).toEqual({ ...QUALITY_PROFILES.medium.sunShafts, enabled: false });
+    expect(medium.bloom).toBe(QUALITY_PROFILES.medium.bloom);
+    expect(tunedProfile('high', { medium: { maxPixelRatio: 1 } })).toBe(QUALITY_PROFILES.high);
+    expect(JSON.stringify(QUALITY_PROFILES)).toBe(before);
   });
 
   it('computes hardware scaling from DPR cap and render scale', () => {

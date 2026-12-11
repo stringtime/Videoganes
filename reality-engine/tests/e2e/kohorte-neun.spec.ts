@@ -51,8 +51,8 @@ test.describe('Kohorte Neun II – Mission 1 on the Reality Engine', () => {
     const s = await snapshot(page);
     expect(s.backend).toBe('webgl2');
     expect(s.tier).toBe('medium');
-    // Medium tier: filmic finish and sun shafts on, SSAO reserved for high / ultra.
-    expect(s.effects).toEqual({ ssao: false, sunShafts: true, filmic: true });
+    // Medium tier (Kohorte tuning): filmic finish on; sun shafts from high up, no SSAO in the jungle.
+    expect(s.effects).toEqual({ ssao: false, sunShafts: false, filmic: true });
     expect(s.state).toBe('menu');
     expect(s.enemiesAlive).toBe(14);
     expect(s.squad.map((m) => m.name)).toEqual(['Kessel', 'Funke']);
