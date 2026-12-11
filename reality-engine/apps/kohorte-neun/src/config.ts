@@ -10,8 +10,16 @@ export interface KohorteConfig {
   debug: boolean;
 }
 
-/** Session flag set after WebGPU rejected the scene; later loads of this tab use WebGL 2. */
+/**
+ * Stored after WebGPU rejected the scene. Its value is the Babylon version that
+ * failed: later visits on this device use WebGL 2 until Babylon is updated.
+ */
 export const WEBGL_FALLBACK_KEY = 'kohorte.webgl2-fallback';
+
+/** True if a stored fallback still applies to the running Babylon version. */
+export function fallbackApplies(stored: string | null, babylonVersion: string): boolean {
+  return stored !== null && (stored === '1' || stored === babylonVersion);
+}
 
 /**
  * URL parameters: ?renderer=auto|webgpu|webgl2 ?quality=auto|low|medium|high|ultra

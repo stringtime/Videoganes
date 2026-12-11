@@ -1,6 +1,7 @@
 import { QUALITY_TIERS } from '@reality/engine-core';
 import { BrowserRuntime, PerformanceOverlay, watchGpuErrors } from '@reality/web-runtime';
-import { WEBGL_FALLBACK_KEY, readConfig } from './config.js';
+import { Engine } from '@reality/web-runtime/babylon';
+import { WEBGL_FALLBACK_KEY, fallbackApplies, readConfig } from './config.js';
 import { KohorteGame, type GameSnapshot } from './game/Game.js';
 
 /** State exposed for automated browser tests and debugging. */
@@ -30,44 +31,76 @@ function showFatal(error: unknown): void {
   document.getElementById('fatal')?.removeAttribute('hidden');
 }
 
-function readSessionFlag(): boolean {
-  try {
-    return window.sessionStorage.getItem(WEBGL_FALLBACK_KEY) === '1';
-  } catch {
-    return false; // storage blocked (sandboxed frame): no fallback memory
+function readFallbackFlag(): boolean {
+  for (const storage of storages()) {
+    try {
+      if (fallbackApplies(storage.getItem(WEBGL_FALLBACK_KEY), Engine.Version)) return true;
+    } catch {
+      // storage blocked (sandboxed frame): no fallback memory there
+    }
   }
+  return false;
 }
 
-/** True if the flag was stored, so a reload will pick WebGL 2 (never reload in a loop). */
-function writeSessionFlag(): boolean {
-  try {
-    window.sessionStorage.setItem(WEBGL_FALLBACK_KEY, '1');
-    return window.sessionStorage.getItem(WEBGL_FALLBACK_KEY) === '1';
-  } catch {
-    return false;
+/**
+ * Remembers on this device (and at least for this tab) that WebGPU failed.
+ * True if the flag was stored, so a reload will pick WebGL 2 (never reload in a loop).
+ */
+function writeFallbackFlag(): boolean {
+  let stored = false;
+  for (const storage of storages()) {
+    try {
+      storage.setItem(WEBGL_FALLBACK_KEY, Engine.Version);
+      stored ||= storage.getItem(WEBGL_FALLBACK_KEY) === Engine.Version;
+    } catch {
+      // try the next storage
+    }
   }
+  return stored;
+}
+
+function storages(): Storage[] {
+  const list: Storage[] = [];
+  for (const get of [() => window.localStorage, () => window.sessionStorage]) {
+    try {
+      list.push(get());
+    } catch {
+      // access itself can throw in sandboxed frames
+    }
+  }
+  return list;
+}
+
+/** Replaces the frozen picture with a notice while the page reloads on WebGL 2. */
+function showBackendSwitch(): void {
+  const loading = document.getElementById('loading');
+  const text = loading?.querySelector('div:not(.spinner)');
+  if (text) text.textContent = 'WebGPU macht auf diesem Gerät Probleme – Kohorte Neun startet mit WebGL 2 neu…';
+  loading?.removeAttribute('hidden');
 }
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('render-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Canvas #render-canvas not found');
-  const fellBack = readSessionFlag();
+  const fellBack = readFallbackFlag();
   const config = readConfig(window.location.search, fellBack);
 
   // Trial steps up only after ~2 minutes of smooth play (not every 30 s): each tier
   // change rebuilds shadow maps and pipelines, which hitches mid-fight.
   const runtime = await BrowserRuntime.create({ canvas, backend: config.backend, quality: config.quality, adaptive: { probeWindows: 80, maxProbeBackoff: 16 } });
-  if (fellBack && config.backend === 'webgl2') console.warn('[kohorte] WebGPU rejected the scene earlier in this tab; using WebGL 2');
+  if (fellBack && config.backend === 'webgl2') console.warn('[kohorte] WebGPU rejected the scene earlier on this device; using WebGL 2 (?renderer=webgpu forces WebGPU)');
   // A WebGPU validation error drops whole frames (black screen) where WebGL 2
-  // would still draw. During start-up, fall back to WebGL 2 once for this tab
-  // unless WebGPU was requested explicitly.
+  // would still draw. During start-up, fall back to WebGL 2 and remember that on
+  // this device (until Babylon changes), unless WebGPU was requested explicitly.
   if (runtime.backend.kind === 'webgpu' && config.backend === 'auto') {
     const startedAt = performance.now();
     const stop = watchGpuErrors(runtime.engine, (error) => {
       if (performance.now() - startedAt > 20_000) return stop();
       console.error(`[kohorte] WebGPU error, reloading with WebGL 2: ${error.message.split('\n')[0]}`);
       stop();
-      if (writeSessionFlag()) window.location.reload();
+      if (!writeFallbackFlag()) return;
+      showBackendSwitch();
+      window.location.reload();
     });
   }
   const game = new KohorteGame(runtime, { seed: config.seed, debug: config.debug });
