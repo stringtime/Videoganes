@@ -520,14 +520,31 @@ export class KohorteGame {
 
   /**
    * Compiles every shader and GPU pipeline the mission will need before it is
-   * shown: for two frames every mesh is drawn regardless of the camera (in all
-   * passes: main, shadows, post effects), so turning around or meeting the first
-   * enemy later does not stall on a compile. The frames themselves are slow;
-   * call it behind the loading screen or at a mission start.
+   * shown, so turning around or meeting the first enemy later does not stall
+   * on a compile. Materials are compiled for all meshes (`whenReadyAsync`);
+   * for the GPU pipelines one representative per material and vertex layout is
+   * drawn for two frames regardless of the camera – the cheapest of its kind,
+   * not all 1500 trees at once (that one huge frame could trip the GPU
+   * watchdog on weaker hardware).
    */
   async prewarm(): Promise<void> {
     const scene = this.runtime.scene;
-    const forced = scene.meshes.filter((mesh) => !mesh.alwaysSelectAsActiveMesh);
+    const cost = (mesh: Mesh): number => mesh.getTotalIndices() * Math.max(1, mesh.thinInstanceCount, mesh.instances.length);
+    const representative = new Map<string, Mesh>();
+    for (const mesh of scene.meshes) {
+      // Instances render through their source mesh, so only real meshes are candidates.
+      if (!(mesh instanceof Mesh) || mesh.alwaysSelectAsActiveMesh || !mesh.isEnabled() || !mesh.material) continue;
+      const key = [
+        mesh.material.uniqueId,
+        mesh.getVerticesDataKinds().join(','),
+        mesh.hasThinInstances ? 'thin' : '',
+        mesh.instances.length ? 'instanced' : '',
+        mesh.skeleton ? 'skinned' : '',
+      ].join('|');
+      const current = representative.get(key);
+      if (!current || cost(mesh) < cost(current)) representative.set(key, mesh);
+    }
+    const forced = [...representative.values()];
     for (const mesh of forced) mesh.alwaysSelectAsActiveMesh = true;
     try {
       await scene.whenReadyAsync();
